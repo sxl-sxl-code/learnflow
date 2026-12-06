@@ -1,0 +1,44 @@
+[
+  {
+    "config": "D LangGraph",
+    "questions": [
+      {
+        "annotation_id": "cache:0",
+        "answer_sha256": "7e2077adc91fb86fd24dd7f8c3a8db756585279d6be46da6de13cc77879c14f8"
+      },
+      {
+        "annotation_id": "cache:1",
+        "answer_sha256": "9930417157c7e82a561b5ced569c647e988aaa7342fc38f164b7659b273dede5"
+      },
+      {
+        "annotation_id": "cache:2",
+        "answer_sha256": "a3ab5042148f3e28facb298bb71038018069c589dc3a0cc356e1cdafaa7351e6"
+      }
+    ],
+    "valid_citation_count": 3,
+    "citation_count": 3,
+    "schema_failed_attempt_count": 0,
+    "schema_attempt_count": 1
+  },
+  {
+    "config": "D LangGraph",
+    "questions": [
+      {
+        "annotation_id": "queue:0",
+        "answer_sha256": "3d70032e15691df23c1f379142f0120161832c6a3dd80fd5e0ff1927990e1a32"
+      },
+      {
+        "annotation_id": "queue:1",
+        "answer_sha256": "093950631dd802ad1efb1b4b915e6b84f7b65d7ddafca76c69fc436533dd99a3"
+      },
+      {
+        "annotation_id": "queue:2",
+        "answer_sha256": "da72b8a08b957bcad3aa4ec7b12a94ccb5bddf1c888f0ee65254ae2370330c46"
+      }
+    ],
+    "valid_citation_count": 3,
+    "citation_count": 3,
+    "schema_failed_attempt_count": 0,
+    "schema_attempt_count": 1
+  }
+]

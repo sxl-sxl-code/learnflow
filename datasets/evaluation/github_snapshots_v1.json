@@ -1,0 +1,83 @@
+{
+  "version": "authored-github-snapshot-v1",
+  "files": {
+    "README.md": "# Cache\nCache stores reusable values. Eviction removes older values.\n",
+    "docs/tutorial.md": "# Queue\nA queue processes pending work in insertion order.\n",
+    "src/module0.py": "def compute_0(value):\n    \"\"\"Compute a reusable numeric value for module 0.\"\"\"\n    return value + 0\n",
+    "src/module1.py": "def compute_1(value):\n    \"\"\"Compute a reusable numeric value for module 1.\"\"\"\n    return value + 1\n",
+    "src/module2.py": "def compute_2(value):\n    \"\"\"Compute a reusable numeric value for module 2.\"\"\"\n    return value + 2\n",
+    "src/module3.py": "def compute_3(value):\n    \"\"\"Compute a reusable numeric value for module 3.\"\"\"\n    return value + 3\n",
+    "src/module4.py": "def compute_4(value):\n    \"\"\"Compute a reusable numeric value for module 4.\"\"\"\n    return value + 4\n",
+    "src/module5.py": "def compute_5(value):\n    \"\"\"Compute a reusable numeric value for module 5.\"\"\"\n    return value + 5\n",
+    "src/module6.py": "def compute_6(value):\n    \"\"\"Compute a reusable numeric value for module 6.\"\"\"\n    return value + 6\n",
+    "src/module7.py": "def compute_7(value):\n    \"\"\"Compute a reusable numeric value for module 7.\"\"\"\n    return value + 7\n",
+    "src/module8.py": "def compute_8(value):\n    \"\"\"Compute a reusable numeric value for module 8.\"\"\"\n    return value + 8\n",
+    "src/module9.py": "def compute_9(value):\n    \"\"\"Compute a reusable numeric value for module 9.\"\"\"\n    return value + 9\n"
+  },
+  "scenarios": [
+    {
+      "id": "unchanged",
+      "updates": {},
+      "removed": []
+    },
+    {
+      "id": "one_python",
+      "updates": {
+        "src/module0.py": "def compute_0(value):\n    return value * 2\n"
+      },
+      "removed": []
+    },
+    {
+      "id": "readme",
+      "updates": {
+        "README.md": "# Cache\nCache stores reusable values. Capacity is bounded by the configured maximum.\n"
+      },
+      "removed": []
+    },
+    {
+      "id": "delete",
+      "updates": {},
+      "removed": [
+        "src/module1.py"
+      ]
+    },
+    {
+      "id": "add",
+      "updates": {
+        "src/added.py": "def added(value):\n    return value - 1\n"
+      },
+      "removed": []
+    },
+    {
+      "id": "multiple",
+      "updates": {
+        "src/module0.py": "def compute_0(value):\n    return value * 3\n",
+        "src/module1.py": "def compute_1(value):\n    return value * 3\n",
+        "src/module2.py": "def compute_2(value):\n    return value * 3\n"
+      },
+      "removed": []
+    },
+    {
+      "id": "many",
+      "updates": {
+        "src/module0.py": "def compute_0(value):\n    return value * 4\n",
+        "src/module1.py": "def compute_1(value):\n    return value * 4\n",
+        "src/module2.py": "def compute_2(value):\n    return value * 4\n",
+        "src/module3.py": "def compute_3(value):\n    return value * 4\n",
+        "src/module4.py": "def compute_4(value):\n    return value * 4\n",
+        "src/module5.py": "def compute_5(value):\n    return value * 4\n",
+        "src/module6.py": "def compute_6(value):\n    return value * 4\n",
+        "src/module7.py": "def compute_7(value):\n    return value * 4\n",
+        "src/module8.py": "def compute_8(value):\n    return value * 4\n"
+      },
+      "removed": []
+    },
+    {
+      "id": "mode_switch",
+      "updates": {},
+      "removed": [],
+      "initial_mode": "tutorial",
+      "target_mode": "deep_dive"
+    }
+  ]
+}

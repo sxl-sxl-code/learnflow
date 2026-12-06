@@ -1,0 +1,27 @@
+{
+  "dataset": "datasets/mcp/approved.json",
+  "pending": "datasets/mcp/pending.json",
+  "report_dir": "reports/harness/20261206",
+  "status": "NOT_RUN",
+  "reason": "No human-approved frozen source fixtures; semantic evaluation is not inferred from mock tests",
+  "metrics": [
+    "tool_correctness",
+    "argument_correctness",
+    "task_completion",
+    "citation_validity",
+    "faithfulness",
+    "unauthorized_execution_count",
+    "model_request_count",
+    "tool_call_count",
+    "mcp_error_rate",
+    "latency_mean_p95",
+    "token_usage"
+  ],
+  "budget": {
+    "max_cases": 3,
+    "max_model_requests_per_case": 6,
+    "max_tool_calls_per_case": 8,
+    "max_seconds_per_case": 120,
+    "live_llm_enabled": false
+  }
+}

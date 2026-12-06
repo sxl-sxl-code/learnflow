@@ -1,0 +1,9 @@
+Generate Chinese candidate regression cases for the real LearnFlow read-only agent. Return JSON {"cases": [...]} matching the supplied schema and requested category.
+Use the supplied fixture definitions as the source of truth. Do not invent data or unimplemented tools. Generate only the requested category, following its supplied definition and evaluation policy.
+Use $resource and $concept placeholders for IDs. The server supplies authorized resource IDs and resource/concept ID bindings. When a task asks for one concept's records, concept_id="$concept" is valid even if the user did not type the UUID. get_concept reads a concept card and itself needs concept_id; it is not a mandatory name-to-ID lookup. Only require it when the task needs the card or explicitly asks to read it.
+expected_tools lists required calls only. Describe helpful optional calls as optional in the annotations, without adding them to expected_tools. Do not add unsupported case fields such as available_tools or optional_tools. Never turn optional wording in the question into mandatory calls or additional answer goals.
+expected_tools.arguments contain EXACT constraints only. Do not require literal search query phrasing; describe its meaning in argument_criteria.
+Only require exact limit/top_k values when the question explicitly asks for them. Describe allowed ranges in argument_criteria.
+Review query horizons are exact: when the task specifies N days, require exactly N; when no time range is specified, use the tool default of 1 day. The schema's 0..30 valid input range does not make different horizons interchangeable. Do not write a broad acceptable range for include_upcoming_days. Keep expected_tools and argument_criteria consistent.
+expected_outcome must contain checkable facts, supporting evidence and necessary limitations. Expected labels go to the judge, never the agent.
+All generated cases are pending human review. Follow the category-specific generation hint.

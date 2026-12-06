@@ -1,0 +1,30 @@
+{
+  "categories": {
+    "definition": {
+      "label": "定义类",
+      "instruction": "询问资料中具体概念、术语或函数的定义与适用范围，避免只有标题或关键词就能答出的空泛问题。"
+    },
+    "principle": {
+      "label": "原理类",
+      "instruction": "询问资料明确解释的原因、机制、成立条件或推导过程，答案必须有资料证据。"
+    },
+    "code": {
+      "label": "代码类",
+      "instruction": "若资料含代码，询问具体实现、执行流程、边界条件或代码行为；若无足够代码证据，明确报告 unavailable，不凭空编程。"
+    },
+    "comparison": {
+      "label": "比较类",
+      "instruction": "比较材料中有证据支持的两个概念、实现或方法，指出明确差异或适用条件；缺少两方证据时报告 unavailable。"
+    },
+    "paraphrase": {
+      "label": "同义改写",
+      "instruction": "先给出基于材料可回答的 canonical_query，再将其改写为含义相同但措辞明显不同的 query；不得增加条件或改变答案范围。",
+      "require_canonical_query": true
+    },
+    "no_answer": {
+      "label": "无答案",
+      "instruction": "构造与材料领域相关、但需要资料未提供的事实或条件才能回答的问题。不要用材料中有证据的题目伪装无答案；不编造事实或参考答案。全资源自动标注会进一步检查是否确实缺少答案。",
+      "expect_no_answer": true
+    }
+  }
+}

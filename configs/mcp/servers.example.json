@@ -1,0 +1,65 @@
+{
+  "mcp_servers": {
+    "zotero": {
+      "enabled": false,
+      "transport": "stdio",
+      "command": "zotero-mcp",
+      "args": [
+        "serve",
+        "--transport",
+        "stdio"
+      ],
+      "env": {
+        "ZOTERO_LOCAL": "true",
+        "ZOTERO_LOCAL_WRITE": "false"
+      },
+      "namespace": "zotero",
+      "owner_user_id": null,
+      "read_only": true,
+      "allowed_tools": [
+        "zotero_search_items",
+        "zotero_search_by_tag",
+        "zotero_get_item_metadata",
+        "zotero_get_item_fulltext",
+        "zotero_get_collections"
+      ],
+      "timeout_seconds": 30,
+      "version": "0.17.5",
+      "error_text_prefixes": [
+        "Error:",
+        "Error "
+      ],
+      "empty_text_prefixes": [
+        "No items found matching query:",
+        "No item found with key:"
+      ]
+    },
+    "github": {
+      "enabled": false,
+      "transport": "stdio",
+      "command": "github-mcp-server",
+      "args": [
+        "stdio",
+        "--read-only",
+        "--toolsets=repos,issues,pull_requests"
+      ],
+      "env_from": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "LEARNFLOW_GITHUB_MCP_TOKEN"
+      },
+      "namespace": "github",
+      "owner_user_id": null,
+      "read_only": true,
+      "allowed_tools": [
+        "search_repositories",
+        "search_code",
+        "get_file_contents",
+        "get_commit",
+        "issue_read",
+        "pull_request_read",
+        "get_latest_release"
+      ],
+      "timeout_seconds": 30,
+      "version": "2.3.0"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "mcp_servers": {
+    "github": {
+      "enabled": false,
+      "transport": "streamable_http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers_from": {
+        "Authorization": "LEARNFLOW_GITHUB_MCP_AUTHORIZATION"
+      },
+      "namespace": "github",
+      "owner_user_id": null,
+      "read_only": true,
+      "allowed_tools": [
+        "search_repositories",
+        "search_code",
+        "get_file_contents",
+        "get_commit"
+      ],
+      "timeout_seconds": 30,
+      "version": "remote-unverified",
+      "static_headers": {
+        "X-MCP-Readonly": "true",
+        "X-MCP-Toolsets": "repos"
+      }
+    }
+  }
+}

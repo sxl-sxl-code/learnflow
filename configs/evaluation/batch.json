@@ -1,0 +1,17 @@
+{
+  "seed": 20261110,
+  "resource_count": 5,
+  "min_chunks": 8,
+  "public_source_hosts": ["labuladong.online", "github.com"],
+  "output_root": "data/evaluation/batches",
+  "agent_count": 100,
+  "rag_count": 100,
+  "agent_batch_size": 5,
+  "rag_batch_size": 10,
+  "max_generation_requests": 100,
+  "agent_profile": {
+    "mastery": {"mastery_score": 0.25, "confidence": 0.2, "incorrect_count": 2},
+    "memory": "评测设定：该知识点需要复习，尚不能独立解释主要步骤。",
+    "reviews": [{"due_in_days": -1, "priority": 0.8, "reason": "评测设定：复习本次资料中的核心概念。"}]
+  }
+}

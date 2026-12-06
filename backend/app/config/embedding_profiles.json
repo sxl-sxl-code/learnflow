@@ -1,0 +1,6 @@
+{
+  "hashing": {"provider": "hashing", "model": "local-hashing-v1", "dimensions": 1536, "query_prefix": ""},
+  "bge-m3": {"provider": "sentence-transformers", "model": "BAAI/bge-m3", "dimensions": 1024, "query_prefix": ""},
+  "bge-small-zh": {"provider": "sentence-transformers", "model": "BAAI/bge-small-zh-v1.5", "dimensions": 512, "query_prefix": "为这个句子生成表示以用于检索相关文章："},
+  "bge-base-zh": {"provider": "sentence-transformers", "model": "BAAI/bge-base-zh-v1.5", "dimensions": 768, "query_prefix": "为这个句子生成表示以用于检索相关文章："}
+}

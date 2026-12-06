@@ -1,0 +1,22 @@
+{
+  "materials": {
+    "asyncio": {
+      "id": "agent-python", "source_type": "markdown", "concept": "Python asyncio",
+      "text": "asyncio tasks cooperate at await points. Blocking I/O should run with asyncio.to_thread. Use asyncio.TaskGroup to manage related tasks.",
+      "facts": ["asyncio tasks cooperate at await points."],
+      "distractors": ["A cache stores reusable values."]
+    }
+  },
+  "profiles": {
+    "asyncio_learner": {
+      "mastery": {"mastery_score": 0.25, "incorrect_count": 2},
+      "memory": "Confuses blocking I/O with cooperative await; practice asyncio.to_thread.",
+      "reviews": [{"due_in_days": -1, "priority": 0.8, "reason": "Review blocking I/O and await"}]
+    }
+  },
+  "fixtures": {
+    "standard": {"material": "asyncio", "profile": "asyncio_learner", "searchable": true},
+    "empty_profile": {"material": "asyncio", "profile": null, "searchable": true},
+    "empty_knowledge": {"material": "asyncio", "profile": "asyncio_learner", "searchable": false}
+  }
+}

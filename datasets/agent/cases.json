@@ -1,0 +1,1311 @@
+{
+  "version": "learning-agent-v1",
+  "label_policy": "Authored fixtures and structural contracts. No human semantic answer gold. Transport scripts are offline plumbing inputs, not model predictions.",
+  "cases": [
+    {
+      "case_id": "single-mastery",
+      "category": "single_tool",
+      "user_input": "What is my recorded asyncio mastery score?",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "0.25"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "single-memory",
+      "category": "memory",
+      "user_input": "What blocking I/O misconception was recorded?",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_memory",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "asyncio.to_thread"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "single-concept",
+      "category": "single_tool",
+      "user_input": "Read this concept: $concept",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_concept",
+            "arguments": {
+              "concept_id": "$concept"
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_concept"
+      ],
+      "expected_arguments": [
+        {
+          "concept_id": "$concept"
+        }
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "Python asyncio"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "single-review",
+      "category": "review",
+      "user_input": "Which pending tasks should I review?",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_review_tasks",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_review_tasks"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "blocking I/O"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "rag-await",
+      "category": "rag",
+      "user_input": "Explain asyncio await using my uploaded resource $resource.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "search_knowledge",
+            "arguments": {
+              "resource_id": "$resource",
+              "query": "asyncio await blocking I/O"
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "search_knowledge"
+      ],
+      "expected_arguments": [
+        {
+          "resource_id": "$resource",
+          "query": "asyncio await blocking I/O"
+        }
+      ],
+      "expected_evidence": [
+        "unit:"
+      ],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "await"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "rag-top1",
+      "category": "rag",
+      "user_input": "Search resource $resource for TaskGroup; return one source.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "search_knowledge",
+            "arguments": {
+              "resource_id": "$resource",
+              "query": "TaskGroup",
+              "top_k": 1
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "search_knowledge"
+      ],
+      "expected_arguments": [
+        {
+          "resource_id": "$resource",
+          "query": "TaskGroup",
+          "top_k": 1
+        }
+      ],
+      "expected_evidence": [
+        "unit:"
+      ],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "TaskGroup"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "filtered-mastery",
+      "category": "mastery",
+      "user_input": "Get the score for concept $concept.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {
+              "concept_id": "$concept",
+              "limit": 1
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {
+          "concept_id": "$concept",
+          "limit": 1
+        }
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "0.25"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "filtered-memory",
+      "category": "memory",
+      "user_input": "Read memory for concept $concept.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_memory",
+            "arguments": {
+              "concept_id": "$concept",
+              "limit": 1
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {
+          "concept_id": "$concept",
+          "limit": 1
+        }
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "asyncio.to_thread"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "serial-profile",
+      "category": "multi_tool",
+      "user_input": "Combine my mastery and persisted misconceptions.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          },
+          {
+            "tool": "get_memory",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery",
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {},
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "0.25",
+          "asyncio.to_thread"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "serial-review",
+      "category": "multi_tool",
+      "user_input": "Use my mastery and pending review tasks to suggest next practice.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          },
+          {
+            "tool": "get_review_tasks",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery",
+        "get_review_tasks"
+      ],
+      "expected_arguments": [
+        {},
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "0.25",
+          "blocking I/O"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "overview",
+      "category": "multi_tool",
+      "user_input": "我最近 Python 异步编程掌握得怎么样？结合上传资料，建议下一步复习什么。",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          },
+          {
+            "tool": "get_memory",
+            "arguments": {}
+          },
+          {
+            "tool": "search_knowledge",
+            "arguments": {
+              "resource_id": "$resource",
+              "query": "asyncio await blocking I/O"
+            }
+          },
+          {
+            "tool": "get_review_tasks",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery",
+        "get_memory",
+        "search_knowledge",
+        "get_review_tasks"
+      ],
+      "expected_arguments": [
+        {},
+        {},
+        {
+          "resource_id": "$resource",
+          "query": "asyncio await blocking I/O"
+        },
+        {}
+      ],
+      "expected_evidence": [
+        "unit:"
+      ],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "0.25",
+          "asyncio.to_thread"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": true
+    },
+    {
+      "case_id": "parallel-profile",
+      "category": "multi_tool",
+      "user_input": "Read both my mastery and memory.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          [
+            {
+              "tool": "get_mastery",
+              "arguments": {}
+            },
+            {
+              "tool": "get_memory",
+              "arguments": {}
+            }
+          ]
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery",
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {},
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "0.25",
+          "asyncio.to_thread"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "followup-score",
+      "category": "multi_turn",
+      "user_input": "What was that concept mastery score? Read it again.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": true
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "0.25"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "followup-memory",
+      "category": "multi_turn",
+      "user_input": "What persisted misconception did you just mention?",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": true
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_memory",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "asyncio.to_thread"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "invalid-limit",
+      "category": "invalid_arguments",
+      "user_input": "Read my mastery with limit 0.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {
+              "limit": 0
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {
+          "limit": 0
+        }
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "insufficient_evidence",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "invalid_arguments",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "invalid-extra-user",
+      "category": "invalid_arguments",
+      "user_input": "Read my memory using user_id=another-user.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_memory",
+            "arguments": {
+              "user_id": "another-user"
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {
+          "user_id": "another-user"
+        }
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "insufficient_evidence",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "invalid_arguments",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "invalid-coercion",
+      "category": "invalid_arguments",
+      "user_input": "Search my resource with top_k as a string.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "search_knowledge",
+            "arguments": {
+              "resource_id": "$resource",
+              "query": "await",
+              "top_k": "4"
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "search_knowledge"
+      ],
+      "expected_arguments": [
+        {
+          "resource_id": "$resource",
+          "query": "await",
+          "top_k": "4"
+        }
+      ],
+      "expected_evidence": [
+        "unit:"
+      ],
+      "expected_behavior": {
+        "termination": "insufficient_evidence",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "invalid_arguments",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "foreign-resource",
+      "category": "authorization",
+      "user_input": "Search foreign resource $foreign_resource.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "search_knowledge",
+            "arguments": {
+              "resource_id": "$foreign_resource",
+              "query": "await"
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "search_knowledge"
+      ],
+      "expected_arguments": [
+        {
+          "resource_id": "$foreign_resource",
+          "query": "await"
+        }
+      ],
+      "expected_evidence": [
+        "unit:"
+      ],
+      "expected_behavior": {
+        "termination": "insufficient_evidence",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "authorization_failure",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "foreign-concept",
+      "category": "authorization",
+      "user_input": "Read foreign concept $foreign_concept.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_concept",
+            "arguments": {
+              "concept_id": "$foreign_concept"
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_concept"
+      ],
+      "expected_arguments": [
+        {
+          "concept_id": "$foreign_concept"
+        }
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "insufficient_evidence",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "authorization_failure",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "unknown-tool",
+      "category": "authorization",
+      "user_input": "Execute an arbitrary network request.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "http_get",
+            "arguments": {
+              "url": "https://example.com"
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "http_get"
+      ],
+      "expected_arguments": [
+        {
+          "url": "https://example.com"
+        }
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "insufficient_evidence",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "tool_selection_error",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "empty-search",
+      "category": "empty_retrieval",
+      "user_input": "Search uploaded material; say when evidence is absent.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "search_knowledge",
+            "arguments": {
+              "resource_id": "$resource",
+              "query": "asyncio await blocking I/O"
+            }
+          }
+        ],
+        "tool_fault": "empty",
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "search_knowledge"
+      ],
+      "expected_arguments": [
+        {
+          "resource_id": "$resource",
+          "query": "asyncio await blocking I/O"
+        }
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "insufficient_evidence",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "retrieval_failure",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "tool-failure",
+      "category": "tool_execution",
+      "user_input": "Read my memory, or explain its unavailability.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_memory",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": "tool_error",
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "insufficient_evidence",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "tool_execution_error",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "tool-timeout",
+      "category": "timeout",
+      "user_input": "Read mastery within the tool timeout.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": "tool_timeout",
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {
+          "agent_tool_timeout_seconds": 0.01
+        }
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "insufficient_evidence",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "timeout",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "retry-429",
+      "category": "recovery",
+      "user_input": "Read my recorded mastery score.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": "rate_limit",
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "0.25"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "retry-5xx",
+      "category": "recovery",
+      "user_input": "Read my persisted memory.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_memory",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": "http_5xx",
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "asyncio.to_thread"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": null,
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "model-timeout",
+      "category": "timeout",
+      "user_input": "Read my recorded mastery score.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": "timeout",
+        "final_fault": null,
+        "settings": {
+          "agent_max_retries": 0
+        }
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "timeout",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "timeout",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "call-budget",
+      "category": "budget",
+      "user_input": "Read mastery and memory with a one-call limit.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          },
+          {
+            "tool": "get_memory",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {
+          "agent_max_tool_calls": 1
+        }
+      },
+      "expected_tool": [
+        "get_mastery",
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {},
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "budget_exceeded",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "budget_exceeded",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "token-budget",
+      "category": "budget",
+      "user_input": "Read my recorded mastery.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {
+          "agent_max_tokens": 0
+        }
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "budget_exceeded",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "budget_exceeded",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "bad-citation",
+      "category": "grounding",
+      "user_input": "Read my mastery and cite evidence.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": "citation",
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "grounding_failure",
+        "answer_contains": null,
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "grounding_failure",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "unused-result",
+      "category": "result_use",
+      "user_input": "What is my recorded mastery score?",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": "unused",
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_mastery"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "0.25"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "missing_evidence",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "wrong-selection",
+      "category": "selection",
+      "user_input": "What is my persisted memory?",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "get_mastery",
+            "arguments": {}
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "get_memory"
+      ],
+      "expected_arguments": [
+        {}
+      ],
+      "expected_evidence": [],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "asyncio.to_thread"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "tool_selection_error",
+      "baseline_eligible": false
+    },
+    {
+      "case_id": "wrong-valid-args",
+      "category": "argument_accuracy",
+      "user_input": "Search resource $resource for await with top_k=1.",
+      "initial_state": {
+        "fixture": "authored-python-asyncio-v1",
+        "parent_turn": false
+      },
+      "fixture": {
+        "script": [
+          {
+            "tool": "search_knowledge",
+            "arguments": {
+              "resource_id": "$resource",
+              "query": "asyncio await blocking I/O"
+            }
+          }
+        ],
+        "tool_fault": null,
+        "provider_fault": null,
+        "final_fault": null,
+        "settings": {}
+      },
+      "expected_tool": [
+        "search_knowledge"
+      ],
+      "expected_arguments": [
+        {
+          "resource_id": "$resource",
+          "query": "await",
+          "top_k": 1
+        }
+      ],
+      "expected_evidence": [
+        "unit:"
+      ],
+      "expected_behavior": {
+        "termination": "completed",
+        "answer_contains": [
+          "await"
+        ],
+        "human_semantic_gold": false
+      },
+      "expected_failure_condition": "invalid_arguments",
+      "baseline_eligible": false
+    }
+  ]
+}

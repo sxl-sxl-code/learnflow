@@ -1,0 +1,59 @@
+{
+  "datasets": {
+    "pending": "datasets/rag/pending.json",
+    "approved": "datasets/rag/approved.json"
+  },
+  "report_dir": "reports/evaluation/rag",
+  "chunk_export": "data/evaluation/rag_chunks.jsonl",
+  "review_bundle": "data/evaluation/rag_review.html",
+  "top_k": 5,
+  "max_chunk_chars": 2400,
+  "max_generation_chunks": 8,
+  "per_resource": 6,
+  "generation": {
+    "prompt_file": "prompts/rag_generate.txt",
+    "categories_file": "rag_categories.json",
+    "position_bins": 3,
+    "seed": 42,
+    "min_chunk_chars": 40,
+    "max_requests": 2
+  },
+  "budgets": {
+    "answer_requests": 10,
+    "judge_requests": 60,
+    "seconds": 600
+  },
+  "annotation": {
+    "prompt_file": "prompts/rag_label.txt",
+    "batch_size": 16,
+    "window_chars": 4000,
+    "overlap_chars": 200,
+    "max_batch_chars": 20000,
+    "max_requests": null,
+    "seconds": null
+  },
+  "metrics": {
+    "faithfulness": {
+      "enabled": true,
+      "threshold": 0.8
+    },
+    "answer_relevancy": {
+      "enabled": true,
+      "threshold": 0.8
+    },
+    "contextual_relevancy": {
+      "enabled": false,
+      "threshold": 0.7
+    },
+    "contextual_precision": {
+      "enabled": false,
+      "threshold": 0.7
+    },
+    "contextual_recall": {
+      "enabled": false,
+      "threshold": 0.7
+    }
+  },
+  "answer_prompt_file": "prompts/rag_answer.txt",
+  "retrieval_top_k": 10
+}

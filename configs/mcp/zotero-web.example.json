@@ -1,0 +1,43 @@
+{
+  "mcp_servers": {
+    "zotero-web": {
+      "enabled": false,
+      "transport": "stdio",
+      "command": "zotero-mcp",
+      "args": [
+        "serve",
+        "--transport",
+        "stdio"
+      ],
+      "env": {
+        "ZOTERO_LOCAL": "false",
+        "ZOTERO_LIBRARY_TYPE": "user",
+        "ZOTERO_LOCAL_WRITE": "false"
+      },
+      "namespace": "zotero",
+      "owner_user_id": null,
+      "read_only": true,
+      "allowed_tools": [
+        "zotero_search_items",
+        "zotero_search_by_tag",
+        "zotero_get_item_metadata",
+        "zotero_get_item_fulltext",
+        "zotero_get_collections"
+      ],
+      "timeout_seconds": 30,
+      "version": "0.17.5",
+      "env_from": {
+        "ZOTERO_LIBRARY_ID": "LEARNFLOW_ZOTERO_LIBRARY_ID",
+        "ZOTERO_API_KEY": "LEARNFLOW_ZOTERO_API_KEY"
+      },
+      "error_text_prefixes": [
+        "Error:",
+        "Error "
+      ],
+      "empty_text_prefixes": [
+        "No items found matching query:",
+        "No item found with key:"
+      ]
+    }
+  }
+}

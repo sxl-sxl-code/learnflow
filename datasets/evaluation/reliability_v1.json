@@ -1,0 +1,16 @@
+{
+  "version": "fault-matrix-v1",
+  "faults": [
+    "none",
+    "timeout",
+    "rate_limit",
+    "http_5xx",
+    "invalid_json",
+    "schema",
+    "empty_retrieval",
+    "citation",
+    "db_commit",
+    "process_interruption",
+    "post_commit_interruption"
+  ]
+}

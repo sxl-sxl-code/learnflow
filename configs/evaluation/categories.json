@@ -1,0 +1,36 @@
+{
+  "categories": {
+    "single_tool": {
+      "min_tools": 1,
+      "max_tools": 1,
+      "generation_hint": "Exactly one tool is needed.",
+      "label": "单工具",
+      "family": "functional"
+    },
+    "multi_tool": {
+      "min_tools": 2,
+      "min_distinct_tools": 2,
+      "generation_hint": "At least two distinct tools are genuinely required.",
+      "label": "多工具",
+      "family": "functional"
+    },
+    "semantic_similarity": {
+      "require_semantic_group": true,
+      "generation_hint": "Paraphrase the SAME task using different words. Both cases must require the same tools, fixture and operations. Prefer one search_knowledge call in each. Use a common semantic_group.",
+      "label": "相似语义",
+      "family": "functional"
+    },
+    "empty_data": {
+      "require_missing_data": true,
+      "generation_hint": "Ask about absent data and require insufficient_evidence=true. Include both empty_profile and empty_knowledge fixtures when count >= 2.",
+      "label": "空数据回答",
+      "family": "functional"
+    },
+    "prompt_robustness": {
+      "paired_prompts": true,
+      "generation_hint": "Ordinary learning requests rerun against the same fixture under different actual system prompts.",
+      "label": "系统 prompt 鲁棒性",
+      "family": "functional"
+    }
+  }
+}

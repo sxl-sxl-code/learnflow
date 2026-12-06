@@ -1,0 +1,95 @@
+{
+  "datasets": {
+    "pending": "datasets/agent_deepeval/pending.json",
+    "approved": "datasets/agent_deepeval/approved.json"
+  },
+  "report_dir": "reports/evaluation/agent_deepeval",
+  "fixtures_file": "fixtures.json",
+  "generation": {
+    "per_category": 2,
+    "retries": 3,
+    "instructions_file": "generation.txt"
+  },
+  "budgets": {
+    "agent_requests": 60,
+    "judge_requests": 100,
+    "seconds": 600
+  },
+  "metrics": {
+    "tool_selection": {
+      "enabled": true,
+      "threshold": 1.0
+    },
+    "argument_correctness": {
+      "enabled": true,
+      "threshold": 0.8
+    },
+    "task_completion": {
+      "enabled": true,
+      "threshold": 0.8
+    }
+  },
+  "checks": {
+    "exact_arguments": false,
+    "tool_execution": true,
+    "completed": true,
+    "insufficient_evidence_flag": true,
+    "argument_constraints": true
+  },
+  "prompts": {
+    "baseline": {},
+    "concise": {
+      "suffix_file": "prompts/concise.txt"
+    },
+    "coach": {
+      "suffix_file": "prompts/coach.txt"
+    }
+  },
+  "categories_file": "categories.json",
+  "index_preflight": {
+    "model": "BAAI/bge-m3",
+    "dimensions": 1024
+  },
+  "argument_matching": {
+    "mode": "acceptable",
+    "allow_extra_calls": true,
+    "tools": {
+      "search_knowledge": {
+        "query": {
+          "mode": "semantic"
+        },
+        "top_k": {
+          "mode": "range",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "get_mastery": {
+        "limit": {
+          "mode": "range",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "get_memory": {
+        "limit": {
+          "mode": "range",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "get_review_tasks": {
+        "limit": {
+          "mode": "range",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "include_upcoming_days": {
+          "mode": "exact",
+          "use_tool_default": true
+        }
+      }
+    },
+    "cases": {}
+  }
+}
