@@ -124,6 +124,8 @@ export type Review = {
 
 export type ConceptRelationType =
   | "prerequisite_of"
+  | "is_a"
+  | "applies_to"
   | "part_of"
   | "related_to"
   | "similar_to";
@@ -136,6 +138,10 @@ export type GraphNeighbor = {
 };
 
 export type ConceptGraphNode = {
+  canonical_name?: string | null;
+  aliases?: string[];
+  category?: string | null;
+  concept_type?: string | null;
   id: string;
   name: string;
   description: string;
@@ -156,6 +162,12 @@ export type ConceptGraphEdge = {
   relation_type: ConceptRelationType;
   confidence: number;
   evidence: SourceCitation;
+  evidence_items?: (SourceCitation & { evidence_text: string; extraction_method: string; semantic_support: string; model_confidence: number | null })[];
+  evidence_count?: number;
+  independent_source_count?: number;
+  reliability_score?: number;
+  verification_status?: string;
+  extraction_method?: string;
 };
 
 export type ConceptGraph = {

@@ -190,24 +190,19 @@ def _upsert_review(db: Session, user_id: str, concept: Concept, mastery: Mastery
 def _upsert_prerequisite_reviews(
     db: Session, user_id: str, target: Concept, quiz_score: float,
 ) -> list[str]:
-    rows = db.execute(
-        select(ConceptRelation, Concept, Mastery)
-        .join(Concept, Concept.id == ConceptRelation.source_concept_id)
-        .join(Resource, Resource.id == ConceptRelation.evidence_resource_id)
-        .outerjoin(Mastery, (Mastery.concept_id == Concept.id) & (Mastery.user_id == user_id))
-        .where(
-            ConceptRelation.target_concept_id == target.id,
-            ConceptRelation.relation_type == "prerequisite_of",
-            ConceptRelation.confidence >= 0.5,
-            Resource.user_id == user_id,
-        )
-    ).all()
+    from app.services.relations import reliable_prerequisite_sources
+    sources = reliable_prerequisite_sources(db, user_id, {target.id})
+    ids = {relation.source_concept_id for relation, _ in sources}
+    prerequisites = {c.id: c for c in db.scalars(select(Concept).where(Concept.id.in_(ids), Concept.user_id == user_id))}
+    mastery_rows = {m.concept_id: m for m in db.scalars(select(Mastery).where(Mastery.user_id == user_id, Mastery.concept_id.in_(ids)))}
+    rows = [(relation, prerequisites[relation.source_concept_id], mastery_rows.get(relation.source_concept_id), score)
+            for relation, score in sources if relation.source_concept_id in prerequisites]
     scheduled: list[str] = []
-    for relation, prerequisite, mastery in rows:
+    for relation, prerequisite, mastery, relation_score in rows:
         score = mastery.mastery_score if mastery else 0.1
         if score >= 0.5:
             continue
-        priority = round(max(0.55, relation.confidence * (1 - score) * max(0.5, 1 - quiz_score)), 4)
+        priority = round(max(0.55, relation_score * (1 - score) * max(0.5, 1 - quiz_score)), 4)
         task = db.scalar(select(ReviewTask).where(
             ReviewTask.user_id == user_id,
             ReviewTask.concept_id == prerequisite.id,

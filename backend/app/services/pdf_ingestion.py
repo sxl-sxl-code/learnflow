@@ -12,6 +12,7 @@ from app.llm.provider import DeepSeekProvider
 from app.models import Concept, LearningActivity, LearningSession, Mastery, Memory, Resource, ResourceConcept
 from app.retrieval.embedding import EmbeddingProvider, get_embedding_provider
 from app.services.learning import get_or_create_user
+from app.services.concept_normalization import lock_owner
 from app.services.resource_pipeline import index_parsed_resource
 from app.storage import get_object_storage
 
@@ -21,11 +22,18 @@ def create_pending_pdf_resource(
     user_id: str | None, display_name: str,
 ) -> Resource:
     user = get_or_create_user(db, user_id, display_name)
+    lock_owner(db, user.id)
+    digest = hashlib.sha256(raw).hexdigest()
+    existing = db.scalar(select(Resource).where(Resource.user_id == user.id,
+        Resource.source_type == 'pdf', Resource.content_hash == digest))
+    if existing is not None:
+        db.commit()
+        return existing
     resource = Resource(
         user_id=user.id,
         source_type="pdf",
         title=(title or filename or "PDF Learning Resource")[:300],
-        content_hash=hashlib.sha256(raw).hexdigest(),
+        content_hash=digest,
         ingestion_status="processing",
         resource_metadata={"filename": filename, "size_bytes": len(raw)},
     )

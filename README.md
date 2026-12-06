@@ -205,6 +205,8 @@ docs/public/           可公开的进阶与仓库说明
 
 更多说明：[进阶配置、MCP、评测与部署](docs/public/advanced.md) · [文件公开范围与 Git 历史注意事项](docs/public/repository.md)
 
+知识图谱的实体去重、多来源证据、可靠性和历史审计见[图谱数据质量指南](docs/public/graph-quality.md)。更新此版本前，已有 PostgreSQL 数据库需备份并执行 `python -m alembic upgrade head`；不会自动合并或删除历史概念。
+
 ## 开发者验证
 
 在项目根目录激活虚拟环境后：

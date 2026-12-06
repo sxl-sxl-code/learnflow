@@ -13,7 +13,9 @@ from app.models import (
 )
 from app.schemas.api import LearningSessionCreate, ResourceCreate
 from app.retrieval.embedding import get_embedding_provider, embedding_space
-from app.services.concepts import extract_concepts, normalize_concept_name
+from app.services.concepts import extract_concepts
+from app.services.concept_normalization import lock_owner, resolve_concepts
+from app.services.graph_quality import VERSION
 from app.services.relations import extract_and_store_concept_relations
 
 
@@ -32,6 +34,13 @@ def get_or_create_user(db: Session, user_id: str | None, display_name: str) -> U
 async def create_resource(db: Session, payload: ResourceCreate) -> Resource:
     if payload.source_type in DEFERRED_SOURCES:
         raise NotImplementedError(f"{payload.source_type} ingestion is reserved for a later phase")
+    lock_owner(db, payload.user_id)
+    content_hash = hashlib.sha256(payload.content.encode()).hexdigest()
+    existing = db.scalar(select(Resource).where(Resource.user_id == payload.user_id,
+        Resource.source_type == payload.source_type, Resource.content_hash == content_hash,
+        Resource.ingestion_status == 'completed'))
+    if existing is not None:
+        return existing
     adapter = adapter_for(payload.source_type)
     units = await adapter.parse(payload.content)
     resource = Resource(
@@ -72,39 +81,16 @@ async def create_learning_session(
         source_url=payload.source_url,
         metadata=payload.metadata,
     ))
-    extracted = await extract_concepts(payload.content, provider)
-    concepts: list[Concept] = []
-    linked_concept_ids: set[str] = set()
-    for item in extracted:
-        name = str(item["name"]).strip()[:200]
-        normalized = normalize_concept_name(name)
-        description = str(item.get("description", ""))[:2000]
-        importance = min(1.0, max(0.1, float(item.get("importance", 1.0))))
-        concept = db.scalar(select(Concept).where(
-            Concept.user_id == user.id, Concept.normalized_name == normalized,
-        ))
-        if concept is None:
-            concept = Concept(
-                user_id=user.id,
-                name=name,
-                normalized_name=normalized,
-                description=description,
-                importance=importance,
-            )
-            db.add(concept)
-            db.flush()
-        else:
-            if description and (
-                concept.description.startswith("从本次学习内容中识别出的知识点")
-                or len(description) > len(concept.description)
-            ):
-                concept.description = description
-            concept.importance = max(concept.importance, importance)
-        if concept.id in linked_concept_ids:
-            continue
-        linked_concept_ids.add(concept.id)
-        concepts.append(concept)
-        db.add(ResourceConcept(resource_id=resource.id, concept_id=concept.id))
+    lock_owner(db, user.id)
+    concepts = list(db.scalars(select(Concept).join(ResourceConcept).where(ResourceConcept.resource_id == resource.id)))
+    existing_ids = {c.id for c in concepts}
+    if (resource.resource_metadata or {}).get('graph_version') != VERSION:
+        extracted = await extract_concepts(payload.content, provider)
+        concepts = await resolve_concepts(db, user.id, extracted, payload.content, provider, get_embedding_provider())
+    for concept in concepts:
+        if concept.id not in existing_ids:
+            db.add(ResourceConcept(resource_id=resource.id, concept_id=concept.id))
+            existing_ids.add(concept.id)
         mastery = db.scalar(select(Mastery).where(Mastery.user_id == user.id, Mastery.concept_id == concept.id))
         if mastery is None:
             db.add(Mastery(user_id=user.id, concept_id=concept.id))
@@ -124,15 +110,21 @@ async def create_learning_session(
             evidence["resource_ids"] = list(dict.fromkeys(evidence.get("resource_ids", []) + [resource.id]))
             memory.evidence = evidence
     units = list(db.scalars(select(ContentUnit).where(ContentUnit.resource_id == resource.id)))
+    existing_links = set(db.execute(select(ContentUnitConcept.content_unit_id, ContentUnitConcept.concept_id)
+        .where(ContentUnitConcept.content_unit_id.in_([u.id for u in units]))).all())
     for concept in concepts:
         matching = [
             unit for unit in units
             if concept.name.casefold() in (unit.text + " " + " ".join(unit.hierarchy)).casefold()
         ]
         for unit in (matching or units[:1]):
-            db.add(ContentUnitConcept(content_unit_id=unit.id, concept_id=concept.id))
+            if (unit.id, concept.id) not in existing_links:
+                db.add(ContentUnitConcept(content_unit_id=unit.id, concept_id=concept.id))
+                existing_links.add((unit.id, concept.id))
     db.flush()
-    await extract_and_store_concept_relations(db, resource, concepts, units, provider)
+    if (resource.resource_metadata or {}).get('graph_version') != VERSION:
+        await extract_and_store_concept_relations(db, resource, concepts, units, provider)
+        resource.resource_metadata = {**(resource.resource_metadata or {}), 'graph_version': VERSION}
     session = LearningSession(
         user_id=user.id,
         resource_id=resource.id,

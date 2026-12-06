@@ -79,6 +79,18 @@ class Concept(Base, TimestampMixin):
     description: Mapped[str] = mapped_column(Text, default="")
     importance: Mapped[float] = mapped_column(Float, default=1.0)
     domain_hint: Mapped[str | None] = mapped_column(String(100))
+    aliases: Mapped[list] = mapped_column(JSON, default=list)
+    category: Mapped[str | None] = mapped_column(String(100))
+    concept_type: Mapped[str | None] = mapped_column(String(50))
+
+
+class ConceptAlias(Base):
+    __tablename__ = "concept_aliases"
+    __table_args__ = (UniqueConstraint("concept_id", "normalized_alias", name="uq_concept_alias"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    concept_id: Mapped[str] = mapped_column(ForeignKey("concepts.id", ondelete="CASCADE"), index=True)
+    normalized_alias: Mapped[str] = mapped_column(String(200), index=True)
 
 
 class ResourceConcept(Base):
@@ -97,11 +109,11 @@ class ConceptRelation(Base, TimestampMixin):
     __tablename__ = "concept_relations"
     __table_args__ = (
         UniqueConstraint(
-            "source_concept_id", "target_concept_id", "relation_type", "evidence_resource_id",
-            name="uq_concept_relation_evidence",
+            "source_concept_id", "target_concept_id", "relation_type",
+            name="uq_concept_relation_pair",
         ),
         CheckConstraint(
-            "relation_type IN ('prerequisite_of', 'part_of', 'related_to', 'similar_to')",
+            "relation_type IN ('prerequisite_of', 'part_of', 'is_a', 'applies_to', 'related_to', 'similar_to')",
             name="ck_concept_relation_type",
         ),
         CheckConstraint("source_concept_id <> target_concept_id", name="ck_concept_relation_distinct"),
@@ -112,8 +124,29 @@ class ConceptRelation(Base, TimestampMixin):
     target_concept_id: Mapped[str] = mapped_column(ForeignKey("concepts.id", ondelete="CASCADE"), index=True)
     relation_type: Mapped[str] = mapped_column(String(30), index=True)
     confidence: Mapped[float] = mapped_column(Float, default=0.5)
-    evidence_resource_id: Mapped[str] = mapped_column(ForeignKey("resources.id", ondelete="CASCADE"), index=True)
-    evidence_content_unit_id: Mapped[str] = mapped_column(ForeignKey("content_units.id", ondelete="CASCADE"), index=True)
+    # Compatibility pointers to one live source; all supporting sources live below.
+    evidence_resource_id: Mapped[str | None] = mapped_column(ForeignKey("resources.id", ondelete="SET NULL"), index=True)
+    evidence_content_unit_id: Mapped[str | None] = mapped_column(ForeignKey("content_units.id", ondelete="SET NULL"), index=True)
+    extraction_method: Mapped[str] = mapped_column(String(30), default="legacy")
+    reliability_score: Mapped[float] = mapped_column(Float, default=0.0)
+    verification_status: Mapped[str] = mapped_column(String(30), default="legacy_unverified")
+
+
+class ConceptRelationEvidence(Base):
+    __tablename__ = "concept_relation_evidence"
+    __table_args__ = (UniqueConstraint("relation_id", "content_unit_id", name="uq_relation_chunk_evidence"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    relation_id: Mapped[str] = mapped_column(ForeignKey("concept_relations.id", ondelete="CASCADE"), index=True)
+    resource_id: Mapped[str] = mapped_column(ForeignKey("resources.id", ondelete="CASCADE"), index=True)
+    content_unit_id: Mapped[str] = mapped_column(ForeignKey("content_units.id", ondelete="CASCADE"), index=True)
+    evidence_text: Mapped[str] = mapped_column(Text, default="")
+    extraction_method: Mapped[str] = mapped_column(String(30), default="legacy")
+    model_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    semantic_support: Mapped[str] = mapped_column(String(30), default="not_assessed")
+    extraction_version: Mapped[str] = mapped_column(String(50), default="graph-v2")
+    fallback_reason: Mapped[str | None] = mapped_column(String(80))
+    legacy_relation_id: Mapped[str | None] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
 
 
 class ResourceDomain(Base):

@@ -44,4 +44,4 @@ jobs:
           python-version: '3.11'
       - run: pip install '.[test]'
       - run: python -m alembic upgrade head
-      - run: pytest backend/tests/test_postgres_workflow.py -q
+      - run: pytest backend/tests/test_postgres_workflow.py backend/tests/test_agent_postgres.py backend/tests/test_graph_postgres.py -q

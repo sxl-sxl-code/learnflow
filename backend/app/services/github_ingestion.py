@@ -13,7 +13,8 @@ from app.ingestion.github import (
     GitHubAdapter, GitHubDocument, GitHubIngestionError, GitHubMode, parse_github_repository_url,
 )
 from app.llm.provider import DeepSeekProvider
-from app.models import ConceptRelation, ContentUnit, ContentUnitConcept, Resource
+from app.models import ContentUnit, ContentUnitConcept, Resource
+from app.services.relations import detach_unit_evidence
 from app.retrieval.embedding import EmbeddingProvider, embedding_space, get_embedding_provider
 from app.services.learning import get_or_create_user
 from app.services.resource_pipeline import index_parsed_resource
@@ -68,7 +69,8 @@ def _delete_units_for_paths(db: Session, resource_id: str, paths: set[str]) -> i
     ids = [unit.id for unit in units if (unit.unit_metadata or {}).get("path") in paths]
     if not ids:
         return 0
-    db.execute(delete(ConceptRelation).where(ConceptRelation.evidence_content_unit_id.in_(ids)))
+    resource = db.get(Resource, resource_id)
+    detach_unit_evidence(db, resource.user_id, ids)
     db.execute(delete(ContentUnitConcept).where(ContentUnitConcept.content_unit_id.in_(ids)))
     db.execute(delete(ContentUnit).where(ContentUnit.id.in_(ids)))
     db.flush()

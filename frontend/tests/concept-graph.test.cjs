@@ -49,6 +49,31 @@ test('weak filtering uses backend weakness, including a high-score node with a w
   assert.equal(visible.edges.length, 0);
 });
 
+test('new directed relation types retain direction; weak evidence has distinct styling', () => {
+  const graph = { nodes: [node('a'), node('b')], edges: [
+    { ...edge('kind', 'a', 'b', 'is_a'), reliability_score: .7 },
+    { ...edge('application', 'b', 'a', 'applies_to'), reliability_score: .25 },
+  ] };
+  const { data } = adaptGraph(graph, new Map(), 800, 620);
+  assert.equal(data.edges[0].style.endArrow, true);
+  assert.equal(data.edges[0].style.labelText, '是一种');
+  assert.equal(data.edges[1].source, 'b');
+  assert.equal(data.edges[1].style.labelText, '应用于');
+  assert.equal(data.edges[1].style.opacity, .5);
+});
+
+test('all relation sources are available and raw quotes replace generic snippets', () => {
+  const graph = graphData();
+  graph.edges[0].evidence_items = [
+    { ...source, evidence_text: 'Literal first source quote.' },
+    { ...source, content_unit_id: 'unit-b', resource_id: 'resource-b', evidence_text: 'Independent second source quote.' },
+  ];
+  const evidence = collectEvidence(graph.nodes[0], graph.edges);
+  assert.equal(evidence.length, 2);
+  assert.equal(evidence.find((s) => s.content_unit_id === 'unit-b').snippet, 'Independent second source quote.');
+  assert.equal(evidence.find((s) => s.content_unit_id === 'unit-a').snippet, 'Literal first source quote.');
+});
+
 test('dangling relations never enter G6 data and are not fabricated into neighbors', () => {
   const graph = graphData(); graph.edges.push(edge('missing', 'a', 'not-returned'));
   const result = adaptGraph(graph, new Map(), 800, 620);

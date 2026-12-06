@@ -30,6 +30,16 @@ class Settings(BaseSettings):
     agent_tool_timeout_seconds: float = Field(default=10, gt=0, le=60)
     agent_max_retries: int = Field(default=1, ge=0, le=2)
     agent_min_retrieval_score: float = Field(default=0, ge=-1, le=1)
+    graph_max_concepts: int = Field(default=8, ge=1, le=32)
+    graph_max_relations: int = Field(default=32, ge=1, le=100)
+    graph_semantic_candidate_limit: int = Field(default=128, ge=1, le=1000)
+    graph_semantic_top_k: int = Field(default=3, ge=1, le=10)
+    graph_semantic_threshold: float = Field(default=0.85, ge=0, le=1)
+    graph_disambiguation_enabled: bool = True
+    graph_extraction_attempts: int = Field(default=2, ge=1, le=3)
+    graph_source_scores: dict[str, float] = {"llm_extracted": 0.70, "rule_based": 0.72, "cooccurrence": 0.25, "legacy": 0.35}
+    graph_independent_source_bonus: float = Field(default=0.04, ge=0, le=0.1)
+    graph_reliability_cap: float = Field(default=0.90, ge=0, le=1)
     learning_workflow_backend: Literal["legacy", "langgraph"] = "legacy"
     workflow_checkpointer: Literal["memory", "postgres"] = "memory"
     workflow_checkpoint_url: str | None = None

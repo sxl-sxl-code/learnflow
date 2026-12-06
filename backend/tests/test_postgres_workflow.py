@@ -125,13 +125,13 @@ def test_upgrade_existing_schema_preserves_user_rows():
             connection.execute(text("INSERT INTO alembic_version VALUES ('0006_tenant_concepts')"))
         with Session(engine) as db:
             db.add(User(id="upgrade-preserved-user", display_name="Preserve me"));db.commit()
-        env=dict(os.environ,DATABASE_URL=URL+("&" if "?" in URL else "?")+"options="+quote(f"-c search_path={schema}"),PYTHONPATH=str(ROOT/"backend"))
+        env=dict(os.environ,DATABASE_URL=URL+("&" if "?" in URL else "?")+"options="+quote(f"-c search_path={schema},public"),PYTHONPATH=str(ROOT/"backend"))
         outcome=subprocess.run([sys.executable,"-m","alembic","upgrade","head"],cwd=ROOT,env=env,capture_output=True,text=True,timeout=30)
         assert outcome.returncode==0,outcome.stderr
         with Session(engine) as db:
             assert db.get(User,"upgrade-preserved-user").display_name=="Preserve me"
             assert db.scalar(select(func.count(WorkflowRun.id)))==0
-            assert db.scalar(text("SELECT version_num FROM alembic_version"))=="0008_agent_runs"
+            assert db.scalar(text("SELECT version_num FROM alembic_version"))=="0010_graph_quality"
             from app.models import AgentRun
             assert db.scalar(select(func.count(AgentRun.id)))==0
     finally:

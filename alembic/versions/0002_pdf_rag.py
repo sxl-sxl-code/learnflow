@@ -32,7 +32,11 @@ def upgrade() -> None:
     if "grounding_sources" not in question_columns:
         op.add_column("quiz_questions", sa.Column("grounding_sources", sa.JSON(), nullable=False, server_default=sa.text("'[]'::json")))
 
-    if bind.dialect.name == "postgresql":
+    # 0001 uses current metadata on a fresh database. Since 0009, that can be a
+    # dimensionless vector; its expression indexes are created by 0009 instead.
+    if bind.dialect.name == "postgresql" and bind.scalar(sa.text(
+        "SELECT atttypmod > 0 FROM pg_attribute WHERE attrelid='content_units'::regclass AND attname='embedding'"
+    )):
         op.execute(
             "CREATE INDEX IF NOT EXISTS ix_content_units_embedding_hnsw "
             "ON content_units USING hnsw (embedding vector_cosine_ops)"

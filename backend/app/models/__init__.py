@@ -1,8 +1,10 @@
 from app.models.entities import (
     AgentRun,
     Concept,
+    ConceptAlias,
     ConceptDomain,
     ConceptRelation,
+    ConceptRelationEvidence,
     ContentUnit,
     ContentUnitConcept,
     Domain,
@@ -23,7 +25,7 @@ from app.models.entities import (
 
 __all__ = [
     "AgentRun",
-    "Concept", "ConceptDomain", "ConceptRelation", "ContentUnit", "ContentUnitConcept", "Domain", "LearningActivity", "LearningSession",
+    "Concept", "ConceptAlias", "ConceptDomain", "ConceptRelation", "ConceptRelationEvidence", "ContentUnit", "ContentUnitConcept", "Domain", "LearningActivity", "LearningSession",
     "Mastery", "Memory", "Quiz", "QuizAttempt", "QuizQuestion", "Resource", "ResourceConcept",
     "ResourceDomain", "ReviewTask", "User", "WorkflowRun",
 ]

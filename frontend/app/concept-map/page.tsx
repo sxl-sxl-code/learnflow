@@ -76,8 +76,8 @@ export default function ConceptMapPage() {
   const selected = activeId ? index.nodes.get(activeId) ?? null : null;
   const weakCount = graph.nodes.filter((node) => node.weakness).length;
   const searchResults = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase();
-    return term ? visible.nodes.filter((node) => node.name.toLocaleLowerCase().includes(term)) : [];
+    const term = query.trim().normalize("NFKC").toLocaleLowerCase();
+    return term ? visible.nodes.filter((node) => [node.name, ...(node.aliases ?? [])].some((name) => name.normalize("NFKC").toLocaleLowerCase().includes(term))) : [];
   }, [query, visible.nodes]);
   const selectNode = useCallback((id: string | null) => { setSelectedId(id); }, []);
 
@@ -117,7 +117,7 @@ export default function ConceptMapPage() {
                   <button type="button" onClick={reset} title="恢复节点初始位置并清除筛选" className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-[11px] font-medium text-slate-500 hover:bg-slate-50"><GraphIcon name="reset" className="size-3.5" />复位</button>
                 </div>
                 <div className="relative overflow-hidden"><GraphCanvas ref={canvasRef} data={visible} selectedId={activeId} onSelect={selectNode} focusRequest={focusRequest} />{!visible.nodes.length && <div className="absolute inset-0 grid place-items-center bg-slate-50/95 p-8 text-center"><div><GraphIcon name="network" className="mx-auto mb-4 size-8 text-emerald-300" /><h3 className="text-base font-semibold text-slate-800">没有需要加强的概念</h3><p className="mt-2 text-xs text-slate-500">当前筛选范围为空，可以返回完整知识图谱。</p><button type="button" onClick={() => setWeakOnly(false)} className="mt-5 text-xs font-semibold text-blue-700">查看全部概念 →</button></div></div>}</div>
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-slate-100 bg-white px-5 py-3 text-[10px] text-slate-400"><div className="flex gap-4"><span className="flex items-center gap-1.5"><span className="text-[#8596b2]">→</span> 前置 / 组成关系</span><span className="flex items-center gap-1.5"><span className="tracking-widest text-slate-300">┄</span> 相关 / 相似</span></div><span>{weakOnly ? `显示 ${visible.nodes.length} 个薄弱概念` : "点击节点探索 · 点击空白取消"}</span></div>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-slate-100 bg-white px-5 py-3 text-[10px] text-slate-400"><div className="flex gap-4"><span className="flex items-center gap-1.5"><span className="text-[#8596b2]">→</span> 有向语义关系</span><span className="flex items-center gap-1.5"><span className="tracking-widest text-slate-300">┄</span> 相关 / 相似</span></div><span>{weakOnly ? `显示 ${visible.nodes.length} 个薄弱概念` : "点击节点探索 · 点击空白取消"}</span></div>
               </Card>
               <ConceptDetails node={selected} graph={graph} onSelect={findNode} />
             </div>}

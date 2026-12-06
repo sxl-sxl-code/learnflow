@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 SourceType = Literal["text", "markdown", "pdf", "web", "github", "bilibili", "youtube", "leetcode"]
-ConceptRelationType = Literal["prerequisite_of", "part_of", "related_to", "similar_to"]
+ConceptRelationType = Literal["prerequisite_of", "part_of", "is_a", "applies_to", "related_to", "similar_to"]
 
 
 class LearningSessionCreate(BaseModel):
@@ -206,6 +206,11 @@ class GraphNeighborView(BaseModel):
 
 
 class ConceptGraphNodeView(BaseModel):
+    canonical_name: str | None = None
+    normalized_name: str | None = None
+    aliases: list[str] = Field(default_factory=list)
+    category: str | None = None
+    concept_type: str | None = None
     id: str
     name: str
     description: str
@@ -219,6 +224,15 @@ class ConceptGraphNodeView(BaseModel):
     source_evidence: list[SourceCitation]
 
 
+class RelationEvidenceView(SourceCitation):
+    evidence_text: str = ''
+    extraction_method: str = 'legacy'
+    model_confidence: float | None = None
+    semantic_support: str = 'not_assessed'
+    extraction_version: str = 'legacy'
+    fallback_reason: str | None = None
+
+
 class ConceptGraphEdgeView(BaseModel):
     id: str
     source_concept_id: str
@@ -226,6 +240,12 @@ class ConceptGraphEdgeView(BaseModel):
     relation_type: ConceptRelationType
     confidence: float
     evidence: SourceCitation
+    evidence_items: list[RelationEvidenceView] = Field(default_factory=list)
+    evidence_count: int = 1
+    independent_source_count: int = 1
+    reliability_score: float = 0
+    verification_status: str = 'legacy_unverified'
+    extraction_method: str = 'legacy'
 
 
 class ConceptGraphView(BaseModel):

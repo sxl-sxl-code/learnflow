@@ -14,7 +14,9 @@ def upgrade():
         op.add_column("quizzes", sa.Column("generation_request_id", sa.String(64), nullable=True))
     if "uq_quiz_generation_request" not in {c["name"] for c in sa.inspect(op.get_bind()).get_unique_constraints("quizzes")}:
         op.create_unique_constraint("uq_quiz_generation_request", "quizzes", ["user_id", "generation_request_id"])
-    if "workflow_runs" in sa.inspect(op.get_bind()).get_table_names():
+    bind = op.get_bind()
+    schema = bind.scalar(sa.text('SELECT current_schema()')) if bind.dialect.name == 'postgresql' else None
+    if "workflow_runs" in sa.inspect(bind).get_table_names(schema=schema):
         return
     op.create_table("workflow_runs",
         sa.Column("id", sa.String(36), primary_key=True),

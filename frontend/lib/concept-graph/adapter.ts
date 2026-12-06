@@ -4,7 +4,7 @@ import type { ConceptGraph, ConceptGraphEdge, ConceptGraphNode, ConceptRelationT
 export type Position = { x: number; y: number };
 export type Positions = Map<string, Position>;
 export const relationLabels: Record<ConceptRelationType, string> = {
-  prerequisite_of: "前置于", part_of: "属于", related_to: "相关", similar_to: "相似",
+  prerequisite_of: "前置于", part_of: "组成部分", is_a: "是一种", applies_to: "应用于", related_to: "相关", similar_to: "相似",
 };
 export const masteryLevels = [
   { label: "薄弱", fill: "#f4e3e1", stroke: "#d4aaa6", text: "#9a605b" },
@@ -111,7 +111,8 @@ export function adaptGraph(graph: ConceptGraph, positions: Positions, width: num
       style: { stroke: edge.relation_type === "prerequisite_of" ? "#8596b2" : edge.relation_type === "part_of" ? "#a8b5c4" : "#c6ced8",
         lineWidth: edge.relation_type === "prerequisite_of" ? 1.35 : 1,
         lineDash: edge.relation_type === "related_to" || edge.relation_type === "similar_to" ? [4, 5] : undefined,
-        endArrow: edge.relation_type === "prerequisite_of" || edge.relation_type === "part_of",
+        opacity: edge.reliability_score !== undefined && edge.reliability_score < 0.5 ? 0.5 : 1,
+        endArrow: !["related_to", "similar_to"].includes(edge.relation_type),
         endArrowSize: 5, labelText: relationLabels[edge.relation_type] },
     })),
   };
@@ -140,7 +141,11 @@ export function selectionStates(graph: ConceptGraph, selectedId: string | null, 
 export function collectEvidence(node: ConceptGraphNode, edges: ConceptGraphEdge[]) {
   const unique = new Map(node.source_evidence.map((source) => [source.content_unit_id, source]));
   for (const edge of edges) {
-    if (edge.source_concept_id === node.id || edge.target_concept_id === node.id) unique.set(edge.evidence.content_unit_id, edge.evidence);
+    if (edge.source_concept_id === node.id || edge.target_concept_id === node.id) {
+      for (const source of edge.evidence_items?.length ? edge.evidence_items : [edge.evidence]) {
+        unique.set(source.content_unit_id, { ...source, snippet: "evidence_text" in source ? String(source.evidence_text) : source.snippet });
+      }
+    }
   }
   return [...unique.values()];
 }

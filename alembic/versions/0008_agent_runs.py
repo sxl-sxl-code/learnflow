@@ -8,7 +8,9 @@ branch_labels = depends_on = None
 
 
 def upgrade():
-    if 'agent_runs' in sa.inspect(op.get_bind()).get_table_names():
+    bind = op.get_bind()
+    schema = bind.scalar(sa.text('SELECT current_schema()')) if bind.dialect.name == 'postgresql' else None
+    if 'agent_runs' in sa.inspect(bind).get_table_names(schema=schema):
         return
     op.create_table('agent_runs',
         sa.Column('id', sa.String(36), primary_key=True),

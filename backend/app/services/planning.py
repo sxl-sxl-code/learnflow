@@ -1,6 +1,7 @@
 """The existing selection policy, shared by legacy, graphs and offline evaluation."""
 from sqlalchemy import select
-from app.models import Concept, ConceptRelation, Mastery, ResourceConcept
+from app.models import Concept, Mastery, ResourceConcept
+from app.services.relations import reliable_prerequisite_sources
 
 
 def rank_concepts(concepts, mastery, prerequisites, strategy="graph"):
@@ -21,10 +22,6 @@ def select_resource_concepts(db, user_id, resource_id):
     mastery = {m.concept_id: m.mastery_score for m in db.scalars(select(Mastery).where(
         Mastery.user_id == user_id, Mastery.concept_id.in_([c.id for c in concepts]),
     ))}
-    prerequisites = set(db.scalars(select(ConceptRelation.source_concept_id)
-        .join(ResourceConcept, ResourceConcept.concept_id == ConceptRelation.source_concept_id)
-        .where(ConceptRelation.relation_type == "prerequisite_of",
-               ConceptRelation.target_concept_id.in_([c.id for c in concepts]),
-               ConceptRelation.evidence_resource_id == resource_id,
-               ResourceConcept.resource_id == resource_id)))
+    prerequisites = {relation.source_concept_id for relation, _ in reliable_prerequisite_sources(
+        db, user_id, {c.id for c in concepts}, resource_id)}
     return rank_concepts(concepts, mastery, prerequisites)

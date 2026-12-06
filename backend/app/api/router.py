@@ -197,6 +197,8 @@ async def post_pdf_resource(
         raise HTTPException(status_code=422, detail="invalid PDF file")
     owner_id = enforce_user_id(user_id, current_user)
     resource = create_pending_pdf_resource(db, raw, filename, title, owner_id, current_user.display_name)
+    if resource.ingestion_status == 'completed':
+        return resource
     object_key = f"users/{owner_id}/resources/{resource.id}/source.pdf"
     try:
         get_object_storage().put(object_key, raw, "application/pdf")
@@ -310,8 +312,9 @@ async def post_retrieval_search(
 @router.get("/concept-graph", response_model=ConceptGraphView, tags=["graph"])
 async def get_concept_graph(
     user_id: str = Query(...), db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
+    min_reliability: float = Query(0, ge=0, le=1),
 ) -> dict:
-    return build_concept_graph(db, enforce_user_id(user_id, current_user))
+    return build_concept_graph(db, enforce_user_id(user_id, current_user), min_reliability)
 
 
 @router.get("/resources/{resource_id}", response_model=ResourceView, tags=["resources"])
