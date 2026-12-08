@@ -6,6 +6,40 @@
 
 **第一次使用建议先运行无 Key 的本地演示，再开启 AI。** 无 Key 时，默认学习流程使用固定规则提取知识点、出题和评分，便于检查流程；Chat Agent 需要真实模型。项目处于实验阶段，生成内容和评分需要自行核对。
 
+## 界面预览
+
+以下截图展示学习记录、问答、掌握度跟踪和知识关系图。截图中的数据用于界面展示，实际内容取决于自己的学习记录；Chat 需要配置模型，Zotero 文献检索还需额外配置 MCP。
+
+### 学习仪表盘 · Dashboard
+
+集中查看知识点数量、平均掌握度、近期复习记录和接下来的复习任务。
+
+![LearnFlow 学习仪表盘：知识点掌握度与待复习任务](docs/public/images/dashboard.png)
+
+### 学习助手 · Chat
+
+围绕学习资料和个人学习记录提问，查看回答附带的参考来源。图中展示接入 Zotero 后的文献检索与解读。
+
+![LearnFlow 学习助手：Zotero 文献问答与参考来源](docs/public/images/chat.png)
+
+### 学习记录 · Learn
+
+粘贴笔记、导入网页或 GitHub 仓库，也可以上传 PDF，将资料纳入知识点提取与后续学习流程。
+
+![LearnFlow 学习记录：笔记输入与网页、GitHub 导入入口](docs/public/images/learn.png)
+
+### 记忆与薄弱点 · Memory
+
+按知识点查看掌握度、回答记录和需要改进的理解，帮助确定下一步复习内容。
+
+![LearnFlow 记忆卡片：掌握度、答题记录与误区提示](docs/public/images/memory.png)
+
+### 知识关系图 · Concept Map
+
+查看知识点之间的连接，搜索概念、筛选薄弱点，并通过节点查看关联概念和原始资料证据。
+
+![LearnFlow 知识关系图：概念连接、薄弱点筛选与详情面板](docs/public/images/concept-map.png)
+
 ## 你需要准备什么
 
 以下命令适用于 **Linux、macOS 或 Windows 的 WSL2 Ubuntu**。Windows 用户请在 WSL 终端执行，并让 Docker Desktop 开启 WSL 集成。
@@ -112,6 +146,22 @@ npm run dev -- --hostname 127.0.0.1 --port 3000
 
 看到服务就绪后，打开 **<http://127.0.0.1:3000>**。以后使用都保持这个地址，避免在 `localhost` 和 `127.0.0.1` 之间切换导致浏览器登录状态不一致。
 
+### 当前电脑的常驻运行（Windows + WSL）
+
+这台电脑已单独安装本机常驻配置，日常直接打开 <http://127.0.0.1:3000> 或双击桌面 **LearningAgent**。不需要重复执行前面的开发启动命令，也不需要一直开着终端。前后端由 WSL 用户 systemd 管理，Windows 的 **LearningAgent Local** 任务负责保持 WSL 会话。
+
+2026-12-08 已修复启动任务退出后不能恢复的问题：保留登录触发，增加解锁延迟 10 秒、睡眠唤醒延迟 15 秒的恢复触发；Windows 保活进程遇到 WSL 异常退出会每 15 秒重试。WSL 用户管理 socket 缺失时，桌面入口会等待初始化，必要时只重启当前用户的服务管理器。systemd 服务本身不会让 WSL 实例一直存活，保活需要 Windows 侧的运行进程，见 [微软说明](https://learn.microsoft.com/en-us/windows/wsl/systemd)。
+
+已验证后端异常退出后由 systemd 自动恢复，保活子进程异常退出后由 Windows 入口自动重建；前端及后端就绪检查均返回 200。验证没有实际重启 Windows 或让电脑进入休眠，登录、解锁和唤醒触发已检查为启用。
+
+本机脚本和验证结果位于 Git 忽略的 `.tools/local_runtime/`，不随仓库分发；旧任务及 Windows 入口脚本已备份到 `%LOCALAPPDATA%\LearningAgent\backup-*`。在这台机器上，可从项目根目录检查：
+
+```bash
+.venv/bin/python .tools/local_runtime/control.py status
+```
+
+桌面 **LearningAgent Stop** 会停止当前服务及保活任务，之后登录、解锁或唤醒会重新恢复。若需要持续停用，请在 Windows 任务计划程序中禁用 **LearningAgent Local**。电脑关机或休眠期间本机服务不可用；恢复后仍需等待 WSL、Docker 和数据库就绪。
+
 ## 第一次怎么用
 
 1. 打开 **Account**，点「注册」，填写邮箱、至少 8 位密码和显示名称。这里创建的是本地 LearnFlow 账户，不是 GitHub 或模型服务账户。
@@ -197,11 +247,12 @@ datasets/agent/        手写的离线 Agent 测试集
 datasets/evaluation/   合成的离线评测资料
 scripts/               启动辅助、索引重建和评测脚本
 docs/public/           可公开的进阶与仓库说明
+docs/public/images/    README 使用的界面截图
 .env.example           本地开发配置模板
 .env.production.example 部署配置模板
 ```
 
-`.env`、私人资料、数据库文件、模型权重、日志、运行报告、截图、生成的评测集和私人笔记均留在本地，由 `.gitignore` 排除。Docker 构建也会排除这些内容。公开仓库只提供源码、通用模板和固定离线样例，不包含任何人的学习账户、上传资料或 API Key。
+`.env`、私人资料、数据库文件、模型权重、日志、运行报告、生成的评测集和私人笔记均留在本地，由 `.gitignore` 排除。本地调试截图放在被忽略的 `logs/` 或 `reports/` 中；用于 README 展示的界面截图统一存放在 `docs/public/images/`，随仓库发布。Docker 构建会排除这些本地数据和文档图片。公开仓库提供源码、通用模板、固定离线样例和界面预览，不包含学习账户凭证、上传资料文件或 API Key。
 
 更多说明：[进阶配置、MCP、评测与部署](docs/public/advanced.md) · [文件公开范围与 Git 历史注意事项](docs/public/repository.md)
 
