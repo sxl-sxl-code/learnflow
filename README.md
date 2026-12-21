@@ -14,7 +14,39 @@
 | 综述生成 `/review` | 根据所选文献生成有来源编号的草稿，可复制正文与出处 |
 | 科研对话 `/chat` | 结合选中的资料持续追问，可查询已连接的 Zotero 个人文献库 |
 
-![以城市热岛为例比较相邻 90 天的发文量](docs/public/images/research-trends.png)
+## 界面预览
+
+### 热点分析
+
+输入研究关键词，选择时间范围。首页也会列出关注的方向和最近读过的论文。
+
+![研究热点发现首页，展示近 90 天的分析选项、关注的关键词和继续阅读入口](docs/public/images/research-home.png)
+
+### 文献检索
+
+以 `federated learning` 为例，在 OpenAlex 检索论文，按年份和刊会筛选结果，再收藏到知识库。
+
+![联邦学习文献检索结果，展示期刊、作者、被引次数和查找 PDF 的入口](docs/public/images/literature-search.png)
+
+### 论文精读
+
+关联 PDF 后，选中左侧的原文段落，就能在右侧限定提问范围、记录疑问，或按页码回到原文核对。
+
+![论文精读页，左侧选中 PDF 第 2 页的段落，右侧显示阅读助手和笔记区](docs/public/images/paper-reader.png)
+
+### 个人知识库
+
+按题名、作者、标签或笔记查找收藏，勾选最多六篇文献，围绕同一个问题比较各篇的证据。
+
+![个人科研知识库，展示已关联 PDF 的题录、阅读状态和跨文献提问区](docs/public/images/research-library.png)
+
+### 科研对话
+
+选择论文或学习资料，从「读懂一篇论文」或「比较多篇论文」开始提问。连接 Zotero 后，还能查询个人收藏。
+
+![科研助手的新对话页面，展示最近对话、提问示例和资料选择入口](docs/public/images/research-chat.png)
+
+## 数据来源与使用说明
 
 **数据范围。** 热点与检索使用 OpenAlex，后端需能通过 HTTPS 访问 `api.openalex.org`。可在根目录的 `.env` 设置 `OPENALEX_API_KEY` 后重启后端，基础查询可以先不填。检索词会发给 OpenAlex。趋势按 UTC 昨日往前两个等长窗口统计，支持 30、90、365 天。关键词匹配标题和摘要，统计未撤稿的文章和会议论文（`article` 和 `conference-paper`），比较本期前 100 个主主题，展示排序前 12 项。任一期不足 5 篇或上期统计不完整时不报告增幅。收录延迟和关键词选择都会影响结果。后端进程缓存查询 6 小时，本机关注列表按账户存于浏览器。
 
@@ -30,37 +62,7 @@
 
 ## 原有学习工具
 
-原学习仪表盘移至 `/dashboard`，资料导入、自测、记忆与图谱保留原地址，可从「学习工具」进入。以下截图为原版功能示例。
-
-### 学习仪表盘 · Dashboard
-
-集中查看知识点数量、平均掌握度、近期复习记录和接下来的复习任务。
-
-![LearnFlow 学习仪表盘：知识点掌握度与待复习任务](docs/public/images/dashboard.png)
-
-### 学习助手 · Chat
-
-围绕学习资料和个人学习记录提问，查看回答附带的参考来源。图中展示接入 Zotero 后的文献检索与解读。
-
-![LearnFlow 学习助手：Zotero 文献问答与参考来源](docs/public/images/chat.png)
-
-### 学习记录 · Learn
-
-粘贴笔记、导入网页或 GitHub 仓库，也可以上传 PDF，将资料纳入知识点提取与后续学习流程。
-
-![LearnFlow 学习记录：笔记输入与网页、GitHub 导入入口](docs/public/images/learn.png)
-
-### 记忆与薄弱点 · Memory
-
-按知识点查看掌握度、回答记录和需要改进的理解，帮助确定下一步复习内容。
-
-![LearnFlow 记忆卡片：掌握度、答题记录与误区提示](docs/public/images/memory.png)
-
-### 知识关系图 · Concept Map
-
-查看知识点之间的连接，搜索概念、筛选薄弱点，并通过节点查看关联概念和原始资料证据。
-
-![LearnFlow 知识关系图：概念连接、薄弱点筛选与详情面板](docs/public/images/concept-map.png)
+展开侧栏的「学习工具」，可进入学习仪表盘（`/dashboard`）查看掌握度与复习任务，也可以导入笔记、网页、GitHub 仓库或 PDF，进行自测，回顾薄弱点，并在知识图谱中追溯概念的原始证据。
 
 ## 你需要准备什么
 
