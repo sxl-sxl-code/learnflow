@@ -3,12 +3,14 @@ on: [push, pull_request]
 jobs:
   offline:
     runs-on: ubuntu-latest
+    env:
+      DEEPEVAL_TELEMETRY_OPT_OUT: 'YES'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install '.[test]'
+      - run: pip install '.[test,eval]'
       - run: pytest -q --junitxml=reports/evaluation/offline-tests.xml
       - run: python scripts/eval_grounded_quiz.py --all --offline --runs 1
       - run: python scripts/eval_adaptive_planning.py --all --offline --runs 1
@@ -30,7 +32,7 @@ jobs:
           POSTGRES_PASSWORD: local_eval_only
         ports: ['5432:5432']
         options: >-
-          --health-cmd 'pg_isready -U learnflow_eval -d learnflow_eval_ci'
+          --health-cmd "pg_isready -U learnflow_eval -d learnflow_eval_ci"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PYTHONPATH: backend
