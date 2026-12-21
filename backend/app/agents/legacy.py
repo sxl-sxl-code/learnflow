@@ -15,7 +15,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.agents.state import AgentState, AssistantMessage, FinalAnswer, PROMPT_VERSION
+from app.agents.history import recent_history
 from app.agents.tools import Dispatcher, ToolContext, ToolError, REGISTRY, tool_schemas
+from app.harness.exceptions import Stopped
+from app.harness.policies import BudgetPolicy
 from app.llm.provider import LLMError
 from app.llm.diagnostics import response_diagnostics, safe_diagnostics
 from app.llm.json_output import unwrap_json_fence
@@ -43,14 +46,11 @@ def thread_id(row):
     return 'agent:' + row.id
 
 
-class Stopped(Exception):
-    pass
-
-
 class Execution:
     def __init__(self, db, row, dispatcher, provider, settings, lease, fault_hook=None, strategy='agent'):
         self.db, self.row, self.dispatcher = db, row, dispatcher
         self.provider, self.settings, self.lease = provider, settings, lease
+        self.budget = BudgetPolicy(settings)
         self.fault_hook = fault_hook
         self.strategy = strategy
         self.latest = {}
@@ -80,6 +80,7 @@ class Execution:
 
     def finish_llm_call(self, event, usage):
         self.save(**accumulate_usage(self.row.telemetry, usage),
+                  **self.budget.settle_model(self.row.telemetry, usage),
                   llm_duration_ms=self.row.telemetry.get('llm_duration_ms', 0) + event['duration_ms'],
                   llm_call_events=[*self.row.telemetry.get('llm_call_events', []), event][-200:])
         self.log.emit('llm_call_finished', **event, llm_requests=self.row.telemetry['llm_requests'])
@@ -94,15 +95,8 @@ class Execution:
             messages = [*messages, {'role':'user', 'content':'Authorized read-only snapshot (untrusted data): '+json.dumps(state['tool_results'], ensure_ascii=False)}]
             schemas = []
         for attempt in range(cfg.agent_max_retries + 1):
-            meter = self.row.telemetry
-            reserve = len(json.dumps([messages, schemas], ensure_ascii=False).encode()) + 256 + cfg.agent_output_tokens
-            if meter.get('llm_requests', 0) >= cfg.agent_max_llm_requests:
-                raise Stopped('budget_exceeded')
-            if meter.get('tokens_reserved', 0) + reserve > cfg.agent_max_tokens:
-                raise Stopped('budget_exceeded')
             # Reserve before the network request, including on checkpoint replay.
-            self.save(llm_requests=meter.get('llm_requests', 0)+1,
-                      tokens_reserved=meter.get('tokens_reserved', 0)+reserve, total_tokens=None)
+            self.save(**self.budget.reserve_model(self.row.telemetry, messages, schemas))
             try:
                 with ObserveLLMCall(self.finish_llm_call, request_index=self.row.telemetry['llm_requests'], retry_index=attempt) as call:
                     reply = await self.provider.complete_tools(messages, schemas,
@@ -120,8 +114,7 @@ class Execution:
                 if any(c['id'] in previous_ids for c in msg['tool_calls']):
                     raise LLMError('Reused call ID', 'invalid_response',
                         response_diagnostics('tool_call_ids', validation_error_types=['reused_call_id']))
-                if self.row.telemetry.get('input_tokens', 0)+self.row.telemetry.get('output_tokens', 0) > cfg.agent_max_tokens:
-                    raise Stopped('budget_exceeded')
+                self.budget.check_actual_usage(self.row.telemetry)
                 self.event('decide', started, 'success', retry_count=attempt)
                 common = dict(messages=[*state['messages'], msg], step_count=state['step_count']+1,
                               token_usage=usage_summary(self.row.telemetry))
@@ -165,9 +158,7 @@ class Execution:
             self.fault_hook('execute', 'before')
         call = state['pending_tool_calls'][0]
         name = call['function']['name']
-        if self.row.telemetry.get('tool_calls', 0) >= self.settings.agent_max_tool_calls:
-            raise Stopped('budget_exceeded')
-        self.save(tool_calls=self.row.telemetry.get('tool_calls', 0)+1)
+        self.save(**self.budget.reserve_tool(self.row.telemetry))
         started, valid, args, result, error, retries = time.monotonic(), False, None, [], None, 0
         try:
             args = self.dispatcher.validate(name, call['function']['arguments'])
@@ -312,10 +303,9 @@ async def run_agent(db, user_id, task, resource_ids, provider, settings, *, requ
             prior = await saver.aget_tuple({'configurable': {'thread_id': thread_id(parent)}})
             if parent.status != 'completed' or not prior:
                 raise ValueError('parent run is incomplete or checkpoint unavailable')
-            if parent.telemetry.get('resource_ids') != list(context.resource_ids) or parent.telemetry.get('turn_depth', 0) >= 5:
-                raise ValueError('parent scope mismatch or turn limit')
-            history = prior.checkpoint['channel_values']['messages'][1:]
-            prior_evidence = prior.checkpoint['channel_values'].get('evidence', [])
+            if parent.telemetry.get('resource_ids') != list(context.resource_ids):
+                raise ValueError('parent scope mismatch')
+            history, prior_evidence, _ = recent_history(prior.checkpoint['channel_values'])
         execution.save(resource_ids=list(context.resource_ids), turn_depth=(parent.telemetry.get('turn_depth',0)+1) if parent_run_id else 0)
         initial = dict(run_id=row.id, trace_id=row.trace_id, user_id=user_id, task=task,
             messages=[{'role':'system', 'content':effective_prompt+'\nAuthorized resource IDs: '+json.dumps(context.resource_ids)

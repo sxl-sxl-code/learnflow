@@ -44,3 +44,31 @@ select:focus-visible {
   color: white;
   background: var(--brand);
 }
+
+button:not(:disabled), select { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+.field {
+  min-width: 0;
+  border: 1px solid #dce3ec;
+  border-radius: 0.75rem;
+  padding: 0.675rem 0.875rem;
+  color: #1e293b;
+  font-size: 0.875rem;
+  background: white;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  background: #eff5ff;
+  color: #2657bf;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  border-radius: 0.45rem;
+  padding: 0.2rem 0.6rem;
+  overflow-wrap: anywhere;
+}
+.research-link { font-size: 0.875rem; font-weight: 500; color: #174ebd; }
+.research-link:hover { text-decoration: underline; }
+.paper-actions > :is(a, button) {
+  @apply h-11 justify-center whitespace-nowrap text-sm font-semibold max-sm:flex-auto max-sm:px-2;
+}

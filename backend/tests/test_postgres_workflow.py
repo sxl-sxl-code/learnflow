@@ -118,6 +118,7 @@ def test_upgrade_existing_schema_preserves_user_rows():
         # Explicit creation avoids PostgreSQL's search_path finding the public test tables.
         Base.metadata.create_all(engine, checkfirst=False)
         with engine.begin() as connection:
+            connection.execute(text("DROP TABLE user_integrations"))
             connection.execute(text("DROP TABLE agent_runs"))
             connection.execute(text("DROP TABLE workflow_runs"))
             connection.execute(text("ALTER TABLE quizzes DROP COLUMN generation_request_id"))
@@ -131,7 +132,8 @@ def test_upgrade_existing_schema_preserves_user_rows():
         with Session(engine) as db:
             assert db.get(User,"upgrade-preserved-user").display_name=="Preserve me"
             assert db.scalar(select(func.count(WorkflowRun.id)))==0
-            assert db.scalar(text("SELECT version_num FROM alembic_version"))=="0010_graph_quality"
+            assert db.scalar(text("SELECT version_num FROM alembic_version"))=="0011_user_integrations"
+            assert db.scalar(text("SELECT count(*) FROM user_integrations")) == 0
             from app.models import AgentRun
             assert db.scalar(select(func.count(AgentRun.id)))==0
     finally:

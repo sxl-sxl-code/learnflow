@@ -5,8 +5,8 @@ import { Nav } from "@/components/nav";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "LearnFlow",
-  description: "Memory-driven adaptive learning",
+  title: "LearnFlow Research · 科研助手",
+  description: "发现研究热点，精读文献，构建个人科研知识库",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

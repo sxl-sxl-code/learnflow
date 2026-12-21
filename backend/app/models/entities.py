@@ -29,6 +29,14 @@ class User(Base, TimestampMixin):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class UserIntegration(Base):
+    __tablename__ = "user_integrations"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    service: Mapped[str] = mapped_column(String(16), primary_key=True)
+    ciphertext: Mapped[str] = mapped_column(Text)
+    library_id: Mapped[str | None] = mapped_column(String(16))
+
+
 class Domain(Base, TimestampMixin):
     __tablename__ = "domains"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)

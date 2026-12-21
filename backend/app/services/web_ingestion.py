@@ -17,6 +17,7 @@ from app.models import Resource
 from app.retrieval.embedding import EmbeddingProvider, get_embedding_provider
 from app.services.learning import get_or_create_user
 from app.services.resource_pipeline import index_parsed_resource
+from app.services.integrations import model_settings
 
 
 def create_or_get_web_resource(
@@ -80,9 +81,9 @@ async def ingest_web_resource(
     resource.ingestion_attempts += 1
     resource.last_ingestion_error = None
     db.commit()
-    provider = llm_provider or DeepSeekProvider()
-    embedder = embedding_provider or get_embedding_provider()
     try:
+        provider = llm_provider or DeepSeekProvider(model_settings(db, resource.user_id))
+        embedder = embedding_provider or get_embedding_provider()
         document = await (router or SourceRouter()).load(resource.source_url)
         joined = "\n\n".join(unit.text for unit in document.units)
         resource.content_hash = hashlib.sha256(joined.encode("utf-8")).hexdigest()

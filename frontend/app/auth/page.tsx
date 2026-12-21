@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { Card, ErrorBanner, PageHeader, primaryButton, secondaryButton } from "@/components/ui";
@@ -32,7 +33,7 @@ export default function AuthPage() {
         : await api.login({ email, password });
       storage.saveAuth(auth);
       setAuthenticated(true);
-      router.push("/learn");
+      router.push(new URLSearchParams(window.location.search).get("next") === "settings" ? "/settings" : "/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "认证失败");
     } finally {
@@ -47,13 +48,16 @@ export default function AuthPage() {
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <PageHeader eyebrow="Account" title="LearnFlow 账户" description="登录后，Resource、Memory、Mastery、Quiz、Graph 与 Retrieval 均严格绑定当前账户。" />
+      <PageHeader eyebrow="Account" title="LearnFlow 账户" description="登录后即可检索文献、追踪研究热点，保存个人论文与阅读笔记。" />
       {error && <ErrorBanner message={error} />}
       {authenticated ? (
         <Card>
           <p className="font-medium text-slate-900">当前设备已登录</p>
           <p className="mt-2 text-sm text-slate-500">退出会清除本地 token、学习 Session 和 Quiz 缓存。</p>
-          <button type="button" onClick={logout} className={`${secondaryButton} mt-5`}>退出登录</button>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link href="/settings" className={primaryButton}>管理 API 设置</Link>
+            <button type="button" onClick={logout} className={secondaryButton}>退出登录</button>
+          </div>
         </Card>
       ) : (
         <Card>

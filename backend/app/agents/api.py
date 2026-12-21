@@ -9,7 +9,9 @@ from app.agents.tools import ID, ToolError
 from app.config.settings import get_settings
 from app.db.session import get_db
 from app.llm.provider import DeepSeekProvider
-from app.models import User
+from app.models import User, UserIntegration
+from app.services.integrations import model_settings
+from app.agents.zotero import search_tool
 from app.security.auth import get_current_user
 
 router = APIRouter(prefix='/agent', tags=['agent'])
@@ -31,10 +33,12 @@ def enabled():
 @router.post('/runs')
 async def create_run(payload: AgentRequest, request: Request, idempotency_key: str | None = Header(default=None, max_length=200),
                      db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    cfg = enabled()
+    cfg = model_settings(db, user.id, enabled())
+    zotero = db.get(UserIntegration, (user.id, "zotero")) if cfg.agent_runtime_backend == "harness" else None
     try:
         result = await run_agent(db, user.id, payload.task, payload.resource_ids, DeepSeekProvider(cfg), cfg,
             request_id=idempotency_key, parent_run_id=payload.parent_run_id,
+            personal_zotero=search_tool(zotero) if zotero else None,
             mcp_manager=getattr(request.app.state, 'mcp_manager', None))
         state = result['state']
         return {k:result[k] for k in ('run_id','trace_id','status','telemetry')} | {

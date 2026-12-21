@@ -56,7 +56,7 @@ export function friendlyError(error: unknown): string {
 export function terminationMessage(reason: string | null) {
   const labels: Record<string, string> = {
     timeout: "本次查询超时，可以缩小问题范围后重新提问。",
-    budget_exceeded: "本次查询已达到执行上限，可以将问题拆分后提问。",
+    budget_exceeded: "这次提问的检索或模型用量已达上限。可以继续提问，建议少选几篇论文或聚焦一个问题。",
     grounding_failure: "回答未通过来源校验，请补充资料或缩小问题范围。",
     context_budget_exceeded: "对话内容较长，请开始新对话继续。",
     provider_not_configured: "回答服务尚未配置，请联系管理员。",

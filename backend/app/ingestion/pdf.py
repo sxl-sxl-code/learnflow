@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import statistics
+from itertools import groupby
 from dataclasses import dataclass
 
 import pymupdf
@@ -89,16 +90,13 @@ def _parse_pdf(raw: bytes) -> list[ParsedUnit]:
             sections = [([], blocks)]
         units: list[ParsedUnit] = []
         for headings, section_blocks in sections:
-            text = "\n".join(block.text for block in section_blocks)
-            page = min(block.page for block in section_blocks)
-            page_end = max(block.page for block in section_blocks)
-            for chunk in _split_text(text, settings.pdf_chunk_size, settings.pdf_chunk_overlap):
-                units.append(ParsedUnit(
-                    text=chunk,
-                    unit_type="section",
-                    hierarchy=headings,
-                    metadata={"page": page, "page_end": page_end, "section": " > ".join(headings) or None},
-                ))
+            for page, blocks_on_page in groupby(section_blocks, key=lambda block: block.page):
+                text = "\n".join(block.text for block in blocks_on_page)
+                for chunk in _split_text(text, settings.pdf_chunk_size, settings.pdf_chunk_overlap):
+                    units.append(ParsedUnit(
+                        text=chunk, unit_type="section", hierarchy=headings,
+                        metadata={"page": page, "page_end": page, "section": " > ".join(headings) or None},
+                    ))
         return units
     finally:
         document.close()

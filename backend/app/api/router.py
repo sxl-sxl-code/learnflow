@@ -7,6 +7,9 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.integrations import router as integrations_router
+from app.api.research import router as research_router
+from app.services.integrations import model_settings
 from app.config.settings import get_settings
 from app.db.session import get_db
 from app.llm.provider import DeepSeekProvider
@@ -38,6 +41,8 @@ from app.jobs import enqueue_ingestion
 
 
 router = APIRouter()
+router.include_router(research_router)
+router.include_router(integrations_router)
 
 
 def _schedule_ingestion(
@@ -335,7 +340,7 @@ async def post_learning_session(
         "user_id": enforce_user_id(payload.user_id, current_user), "display_name": current_user.display_name,
     })
     try:
-        session, concepts = await create_learning_session(db, payload, DeepSeekProvider())
+        session, concepts = await create_learning_session(db, payload, DeepSeekProvider(model_settings(db, current_user.id)))
     except NotImplementedError as exc:
         db.rollback()
         raise HTTPException(status_code=501, detail=str(exc)) from exc
@@ -353,7 +358,7 @@ async def post_generate_quiz(
     owner_id = enforce_user_id(payload.user_id, current_user)
     try:
         quiz, questions = await generate_quiz(
-            db, owner_id, payload.session_id, payload.question_count, DeepSeekProvider(),
+            db, owner_id, payload.session_id, payload.question_count, DeepSeekProvider(model_settings(db, current_user.id)),
             request_id=request.headers.get("Idempotency-Key"),
         )
     except LookupError as exc:
@@ -393,7 +398,7 @@ async def resume_quiz_workflow(thread_id: str, db: Session = Depends(get_db), cu
     try:
         run = owned_run(db, current_user.id, thread_id)
         quiz, questions = await run_quiz_workflow(db, current_user.id, run.session_id, run.question_count,
-                                                  DeepSeekProvider(), thread_id=thread_id)
+                                                  DeepSeekProvider(model_settings(db, current_user.id)), thread_id=thread_id)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="workflow not found or expired") from exc
     except ValueError as exc:
@@ -410,7 +415,7 @@ async def post_submit_quiz(
     if quiz is None:
         raise HTTPException(status_code=404, detail="quiz not found")
     try:
-        evaluations, review_count = await submit_quiz(db, quiz, payload, DeepSeekProvider())
+        evaluations, review_count = await submit_quiz(db, quiz, payload, DeepSeekProvider(model_settings(db, current_user.id)))
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

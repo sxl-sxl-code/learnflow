@@ -48,6 +48,7 @@ class AgentRuntime:
 
     def finish_llm_call(self, event, usage):
         self.save(**accumulate_usage(self.row.telemetry, usage),
+                  **self.budget.settle_model(self.row.telemetry, usage),
                   llm_duration_ms=self.row.telemetry.get('llm_duration_ms', 0) + event['duration_ms'],
                   llm_call_events=[*self.row.telemetry.get('llm_call_events', []), event][-200:])
         self.log.emit('llm_call_finished', **event, llm_requests=self.row.telemetry['llm_requests'])

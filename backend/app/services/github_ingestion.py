@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.config.settings import get_settings
 from app.db.session import SessionLocal
 from app.ingestion.github import (
-    GitHubAdapter, GitHubDocument, GitHubIngestionError, GitHubMode, parse_github_repository_url,
+    GitHubAdapter, GitHubClient, GitHubDocument, GitHubIngestionError, GitHubMode, parse_github_repository_url,
 )
 from app.llm.provider import DeepSeekProvider
 from app.models import ContentUnit, ContentUnitConcept, Resource
@@ -18,6 +18,7 @@ from app.services.relations import detach_unit_evidence
 from app.retrieval.embedding import EmbeddingProvider, embedding_space, get_embedding_provider
 from app.services.learning import get_or_create_user
 from app.services.resource_pipeline import index_parsed_resource
+from app.services.integrations import model_settings, github_token
 
 
 def create_or_get_github_resource(
@@ -90,7 +91,9 @@ async def ingest_github_resource(
     resource.last_ingestion_error = None
     db.commit()
     try:
-        document: GitHubDocument = await (adapter or GitHubAdapter(mode=mode)).load_document(resource.source_url)
+        if adapter is None:
+            adapter = GitHubAdapter(GitHubClient(github_token(db, resource.user_id)), mode=mode)
+        document: GitHubDocument = await adapter.load_document(resource.source_url)
         snapshot = document.snapshot
         old_manifest = metadata.get("file_manifest") or {}
         embedder = embedding_provider or get_embedding_provider()
@@ -137,7 +140,7 @@ async def ingest_github_resource(
         }
         if changed_units:
             await index_parsed_resource(
-                db, resource, changed_units, llm_provider or DeepSeekProvider(),
+                db, resource, changed_units, llm_provider or DeepSeekProvider(model_settings(db, resource.user_id)),
                 embedder, common_metadata, incremental=bool(old_manifest),
             )
         elif old_manifest:
@@ -166,7 +169,7 @@ async def ingest_github_resource(
         raise
 
 
-async def process_github_resource_async(resource_id: str, adapter_factory=GitHubAdapter) -> None:
+async def process_github_resource_async(resource_id: str, adapter_factory=None) -> None:
     settings = get_settings()
     with SessionLocal() as db:
         for attempt in range(settings.web_max_retries):
@@ -175,7 +178,7 @@ async def process_github_resource_async(resource_id: str, adapter_factory=GitHub
                 return
             mode = "deep_dive" if (resource.resource_metadata or {}).get("mode") == "deep_dive" else "tutorial"
             try:
-                await ingest_github_resource(db, resource, adapter=adapter_factory(mode=mode))
+                await ingest_github_resource(db, resource, adapter=adapter_factory(mode=mode) if adapter_factory else None)
                 return
             except Exception as exc:
                 retryable = isinstance(exc, GitHubIngestionError) and exc.retryable

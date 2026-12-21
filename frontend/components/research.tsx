@@ -1,0 +1,123 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import { EmptyState, ErrorBanner, primaryButton } from "@/components/ui";
+import { storage } from "@/lib/storage";
+import { research, errorText, type Entry } from "@/lib/research";
+
+export function Workspace({
+  children,
+}: {
+  children: (entries: Entry[], update: (item: Entry) => void) => ReactNode;
+}) {
+  const [rows, setRows] = useState<Entry[]>();
+  const [error, setError] = useState("");
+  const [auth, setAuth] = useState(true);
+  useEffect(() => {
+    let active = true;
+    const reset = (event: StorageEvent) => {
+      if (event.key === "learnflow.auth") window.location.reload();
+    };
+    window.addEventListener("storage", reset);
+    async function load() {
+      if (!storage.getUserId()) {
+        setAuth(false);
+        return;
+      }
+      try {
+        const list = await research.library();
+        if (active) setRows(list);
+      } catch (e) {
+        if (active) setError(errorText(e));
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+      window.removeEventListener("storage", reset);
+    };
+  }, []);
+  if (!auth)
+    return (
+      <EmptyState
+        title="打开你的科研工作台"
+        description="登录后检索 OpenAlex 文献、比较研究趋势，并在个人知识库中精读论文。"
+        action={
+          <Link href="/auth" className={primaryButton}>
+            登录或注册
+          </Link>
+        }
+      />
+    );
+  if (error)
+    return (
+      <div className="space-y-4">
+        <ErrorBanner message={error} />
+        <Link href="/auth" className="research-link">
+          查看账户
+        </Link>
+      </div>
+    );
+  if (!rows)
+    return (
+      <p role="status" className="py-20 text-center text-sm text-slate-500">
+        正在读取个人文献…
+      </p>
+    );
+  return children(rows, (item) => setRows((old) => [item, ...(old ?? []).filter((r) => r.id !== item.id)]));
+}
+
+export const examples = [
+  ["城市热岛", "urban heat island"],
+  ["联邦学习", "federated learning"],
+  ["社会资本", "social capital"],
+  ["睡眠质量", "sleep quality"],
+  ["钙钛矿电池", "perovskite solar cells"],
+];
+
+export function Examples({ choose }: { choose: (q: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+      试试这些方向{" "}
+      {examples.map(([name, q]) => (
+        <button key={name} className="pill hover:bg-blue-100" onClick={() => choose(q)}>
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Period({
+  days,
+  setDays,
+  all = false,
+  byYear = false,
+}: {
+  days: string;
+  setDays: (value: string) => void;
+  all?: boolean;
+  byYear?: boolean;
+}) {
+  return (
+    <select
+      className="field"
+      aria-label="发表时间"
+      value={byYear ? "year" : days}
+      onChange={(e) => setDays(e.target.value)}
+    >
+      {byYear && (
+        <option value="year" disabled>
+          指定年份
+        </option>
+      )}
+      {all && <option value="">全部时间</option>}
+      {["30", "90", "365"].map((d) => (
+        <option key={d} value={d}>
+          近 {d} 天
+        </option>
+      ))}
+    </select>
+  );
+}

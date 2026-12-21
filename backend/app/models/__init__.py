@@ -20,6 +20,7 @@ from app.models.entities import (
     ResourceDomain,
     ReviewTask,
     User,
+    UserIntegration,
     WorkflowRun,
 )
 
@@ -27,5 +28,5 @@ __all__ = [
     "AgentRun",
     "Concept", "ConceptAlias", "ConceptDomain", "ConceptRelation", "ConceptRelationEvidence", "ContentUnit", "ContentUnitConcept", "Domain", "LearningActivity", "LearningSession",
     "Mastery", "Memory", "Quiz", "QuizAttempt", "QuizQuestion", "Resource", "ResourceConcept",
-    "ResourceDomain", "ReviewTask", "User", "WorkflowRun",
+    "ResourceDomain", "ReviewTask", "User", "UserIntegration", "WorkflowRun",
 ]

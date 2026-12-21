@@ -168,7 +168,7 @@ export default function LearnPage() {
           <form onSubmit={submitUrl} className="space-y-5">
             <div>
               <p className="text-sm font-semibold text-slate-900">从网页或 GitHub 学习</p>
-              <p className="mt-1 text-sm leading-6 text-slate-500">文章自动提取正文；Repository 会按文档 heading 与代码 symbol 建立索引。</p>
+              <p className="mt-1 text-sm leading-6 text-slate-500">自动提取网页正文，按文档标题和代码符号索引仓库。<Link href="/settings#github" className="research-link">配置 GitHub 令牌</Link></p>
             </div>
             <label className="block">
               <span className="text-sm font-medium text-slate-700">文章或 GitHub Repository URL</span>

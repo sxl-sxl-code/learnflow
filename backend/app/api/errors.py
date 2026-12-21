@@ -26,6 +26,9 @@ def install_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Pydantic includes rejected input values (sometimes the whole body).
+        if "integrations" in request.url.path.split("/"):
+            return _response(request, 422, "validation_error", "请检查密钥和 Zotero 数字用户 ID。")
         return _response(request, 422, "validation_error", "request validation failed", exc.errors())
 
     @app.exception_handler(Exception)

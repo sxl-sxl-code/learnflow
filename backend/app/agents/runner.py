@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.agents.state import PROMPT_VERSION
+from app.agents.history import recent_history
 from app.agents.tools import Dispatcher, ToolContext, ToolError, REGISTRY
 from app.harness.runtime import AgentRuntime, build_graph as runtime_graph
 from app.harness.exceptions import Stopped
@@ -84,7 +85,7 @@ def build_graph(execution, saver):
 
 async def run_agent(db, user_id, task, resource_ids, provider, settings, *, request_id=None,
                     run_id=None, parent_run_id=None, checkpointer=None, allowed_tools=None, fault_hook=None, strategy='agent',
-                    dispatcher_factory=Dispatcher, system_prompt=None, mcp_manager=None):
+                    dispatcher_factory=Dispatcher, system_prompt=None, mcp_manager=None, personal_zotero=None):
     if settings.agent_runtime_backend == 'legacy':
         from app.agents.legacy import run_agent as legacy_run
         return await legacy_run(db, user_id, task, resource_ids, provider, settings,
@@ -115,7 +116,8 @@ async def run_agent(db, user_id, task, resource_ids, provider, settings, *, requ
             return await run_agent(db, user_id, task, resource_ids, provider, settings,
                 request_id=request_id, run_id=run_id, parent_run_id=parent_run_id, checkpointer=checkpointer,
                 allowed_tools=allowed_tools, fault_hook=fault_hook, strategy=strategy,
-                dispatcher_factory=dispatcher_factory, system_prompt=system_prompt, mcp_manager=manager)
+                dispatcher_factory=dispatcher_factory, system_prompt=system_prompt, mcp_manager=manager,
+                personal_zotero=personal_zotero)
         finally:
             await manager.close()
     remote_registry = None
@@ -128,7 +130,7 @@ async def run_agent(db, user_id, task, resource_ids, provider, settings, *, requ
         except TimeoutError:
             pass  # Charged below to the task's cumulative wall-clock budget.
         mcp_setup_seconds = time.monotonic()-mcp_started
-    dispatcher = build_executor(dispatcher, settings, remote_registry, allowed_tools)
+    dispatcher = build_executor(dispatcher, settings, remote_registry, allowed_tools, personal_zotero)
     if allowed_tools is not None and set(allowed_tools) - dispatcher.allowed:
         raise ValueError('unknown tool permission')
     dispatcher.authorize()
@@ -200,13 +202,12 @@ async def run_agent(db, user_id, task, resource_ids, provider, settings, *, requ
             prior = await saver.aget_tuple({'configurable': {'thread_id': thread_id(parent)}})
             if parent.status != 'completed' or not prior:
                 raise ValueError('parent run is incomplete or checkpoint unavailable')
-            if parent.telemetry.get('resource_ids') != list(context.resource_ids) or parent.telemetry.get('turn_depth', 0) >= 5:
-                raise ValueError('parent scope mismatch or turn limit')
+            if parent.telemetry.get('resource_ids') != list(context.resource_ids):
+                raise ValueError('parent scope mismatch')
             if parent.telemetry.get('tool_manifest') != dispatcher.fingerprint:
                 raise ValueError('parent tool configuration changed')
-            dispatcher.restore(prior.checkpoint['channel_values'].get('tool_results', []))
-            history = prior.checkpoint['channel_values']['messages'][1:]
-            prior_evidence = prior.checkpoint['channel_values'].get('evidence', [])
+            history, prior_evidence, remote = recent_history(prior.checkpoint['channel_values'])
+            dispatcher.restore(remote)
         execution.save(tool_manifest=dispatcher.fingerprint, resource_ids=list(context.resource_ids), turn_depth=(parent.telemetry.get('turn_depth',0)+1) if parent_run_id else 0)
         initial = dict(run_id=row.id, trace_id=row.trace_id, user_id=user_id, task=task,
             messages=[{'role':'system', 'content':effective_prompt+'\nAuthorized resource IDs: '+json.dumps(context.resource_ids)

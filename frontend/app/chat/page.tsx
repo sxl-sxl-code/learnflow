@@ -13,8 +13,8 @@ import { storage } from "@/lib/storage";
 import type { Resource } from "@/lib/types";
 
 const starters = [
-  { title: "读懂一篇论文", description: "检索文献，梳理研究问题与方法", icon: "book", prompt: "请在我的 Zotero 文献库中查找多模态联邦学习相关论文，选一篇读取摘要，用中文解释研究问题和主要方法，并注明来源。" },
-  { title: "复盘我的学习", description: "结合掌握度与记忆找到薄弱点", icon: "chart", prompt: "结合我已有的掌握度和学习记忆，帮我找出最需要加强的知识点。没有记录的部分请明确说明。" },
+  { title: "读懂一篇论文", description: "检索文献，梳理研究问题与方法", icon: "book", prompt: "请阅读我选择的文献，梳理研究问题、方法、关键证据与局限。按原文注明来源，只有摘要时指出无法确认的信息。" },
+  { title: "比较多篇论文", description: "梳理不同论文的论点与证据", icon: "chart", prompt: "请逐篇检索我选择的论文，比较研究方法、论据和结论。列出共同点和分歧，注明每项判断的出处。" },
   { title: "解释学习资料", description: "从选中的资料里寻找有据可查的答案", icon: "layers", prompt: "请根据我选中的学习资料，梳理最重要的三个知识点及它们之间的关系，并引用原文依据。" },
   { title: "安排一次复习", description: "查看已有任务，给出今天的学习建议", icon: "calendar", prompt: "查看我今天的复习任务，结合掌握度给出复习建议。只提供建议，不修改现有记录。" },
 ];
@@ -101,7 +101,6 @@ export default function ChatPage() {
   const turns = thread?.turns ?? [];
   const sources = useMemo(() => citationRows(thread?.turns ?? []), [thread]);
   const parent = [...turns].reverse().find((turn) => turn.result?.status === "completed")?.result;
-  const atTurnLimit = (parent?.telemetry.turn_depth ?? -1) >= 5;
   const needsRecovery = turns.some((turn) => turn.error);
   const selectedResources = resources.filter((resource) => thread?.resourceIds.includes(resource.id));
 
@@ -144,7 +143,7 @@ export default function ChatPage() {
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (!thread || !draft.trim() || sendingRef.current || atTurnLimit || needsRecovery) return;
+    if (!thread || !draft.trim() || sendingRef.current || needsRecovery) return;
     const turn: ChatTurn = {
       id: crypto.randomUUID(), requestId: crypto.randomUUID(), pending: true,
       payload: { task: draft.trim(), resource_ids: [...thread.resourceIds], ...(parent ? { parent_run_id: parent.run_id } : {}) },
@@ -170,14 +169,14 @@ export default function ChatPage() {
     } catch { /* The answer remains selectable when clipboard permission is unavailable. */ }
   }
 
-  if (!hydrated) return <div className="grid min-h-[65vh] place-items-center text-sm text-slate-400">正在打开学习助手…</div>;
-  if (!userId) return <EmptyState title="和你的学习助手聊一聊" description="登录后，你可以查询文献、提问学习资料，或结合个人学习记录获得建议。" action={<Link href="/auth" className={primaryButton}>登录后开始对话 <Icon name="arrow" className="ml-2 size-4" /></Link>} />;
+  if (!hydrated) return <div className="grid min-h-[65vh] place-items-center text-sm text-slate-400">正在打开科研助手…</div>;
+  if (!userId) return <EmptyState title="和你的科研助手聊一聊" description="登录后，你可以查询文献、提问学习资料，或结合个人学习记录获得建议。" action={<Link href="/auth" className={primaryButton}>登录后开始对话 <Icon name="arrow" className="ml-2 size-4" /></Link>} />;
 
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-700">Chat</p><h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-slate-950">学习助手</h1><p className="mt-2 text-sm text-slate-500">从论文到你的学习记录，把问题交给 Agent。</p></div>
-        <Link href="/learn" className="flex items-center gap-2 text-xs font-medium text-slate-500 transition hover:text-blue-700">管理学习资料 <Icon name="arrow" className="size-4" /></Link>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-700">Chat</p><h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-slate-950">科研助手</h1><p className="mt-2 text-sm text-slate-500">基于选中的论文与学习资料追问，或通过 <Link href="/settings#zotero" className="research-link">Zotero</Link> 查询个人收藏。</p></div>
+        <Link href="/library" className="flex items-center gap-2 text-xs font-medium text-slate-500 transition hover:text-blue-700">个人科研知识库 <Icon name="arrow" className="size-4" /></Link>
       </header>
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[210px_minmax(0,1fr)]">
@@ -185,7 +184,7 @@ export default function ChatPage() {
           <button type="button" onClick={startNew} disabled={busy} className="flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-40"><Icon name="plus" className="size-4" /> 新对话</button>
           <p className="px-2 pb-2 pt-6 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">最近对话</p>
           <nav aria-label="对话历史" className="max-h-[55vh] space-y-1 overflow-y-auto">{session.threads.map((item) => <button key={item.id} type="button" disabled={busy} onClick={() => { setSession((current) => ({ ...current, selectedId: item.id })); setDraft(""); setPickerOpen(false); }} aria-current={item.id === thread?.id ? "true" : undefined} className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-3 text-left text-xs transition disabled:opacity-50 ${item.id === thread?.id ? "bg-white font-medium text-slate-900 shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:bg-white"}`}><Icon name="chat" className="size-4 shrink-0" /><span className="truncate">{item.title}</span></button>)}</nav>
-          <div className="mt-auto px-2 pb-2 pt-10"><span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-500"><Icon name="check" className="size-3 text-blue-600" /> 只读学习助手</span><p className="mt-3 text-[11px] leading-5 text-slate-400">查询与建议不会修改你的资料和学习记录。对话缓存在当前标签页。</p></div>
+          <div className="mt-auto px-2 pb-2 pt-10"><span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-500"><Icon name="check" className="size-3 text-blue-600" /> 只读科研助手</span><p className="mt-3 text-[11px] leading-5 text-slate-400">查询与建议不会修改你的资料和学习记录。对话缓存在当前标签页。</p></div>
         </aside>
 
         <section aria-label="Agent 对话" className="flex h-[calc(100dvh-340px)] min-h-[480px] sm:h-[calc(100dvh-215px)] sm:min-h-[570px] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-200/40">
@@ -206,7 +205,7 @@ export default function ChatPage() {
             </div> : <div className="mx-auto max-w-2xl space-y-8">{turns.map((turn) => <div key={turn.id} className="space-y-5" data-testid="chat-turn">
               <div className="ml-auto max-w-[90%] rounded-2xl rounded-tr-md bg-blue-50 px-4 py-3 text-sm leading-6 text-slate-800 ring-1 ring-blue-100/50"><p className="whitespace-pre-wrap break-words">{turn.payload.task}</p></div>
               <div className="flex min-w-0 items-start gap-3"><div className="mt-1 grid size-7 shrink-0 place-items-center rounded-lg bg-slate-950 text-white"><Icon name="chat" className="size-3.5" /></div><div className="min-w-0 flex-1 pt-0.5">
-                <div className="mb-3 flex items-center gap-2"><p className="text-xs font-semibold text-slate-900">LearnFlow</p><span className="text-[10px] text-slate-400">学习助手</span></div>
+                <div className="mb-3 flex items-center gap-2"><p className="text-xs font-semibold text-slate-900">LearnFlow</p><span className="text-[10px] text-slate-400">科研助手</span></div>
                 {turn.pending ? <div role="status" className="flex items-center gap-2 py-2 text-xs text-slate-500"><span className="flex gap-1" aria-hidden="true">{[0, 1, 2].map((i) => <i key={i} className="size-1.5 animate-pulse rounded-full bg-blue-400" style={{ animationDelay: `${i * 180}ms` }} />)}</span>正在处理你的问题，完成后会显示回答与来源…</div> : turn.error ? <div className="space-y-3"><ErrorBanner message={turn.error} /><button type="button" disabled={busy} onClick={() => void execute(thread!.id, turn)} className="text-xs font-semibold text-blue-700 disabled:opacity-40">恢复这次请求 →</button>{turn.error.includes("登录") && <Link href="/auth" onClick={() => storage.clearAuth({ preserveChat: true })} className="ml-4 text-xs text-blue-700 underline">前往登录</Link>}</div> : turn.result ? <>
                   {turn.result.final ? <>
                     <AnswerContent text={turn.result.final.answer} />
@@ -225,16 +224,15 @@ export default function ChatPage() {
           </div>
 
           <div className="border-t border-slate-100 bg-white px-4 pb-3 pt-3 sm:px-6">
-            {atTurnLimit ? <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 px-4 py-3 text-xs text-blue-800"><span>本段对话已达上下文上限，开始新对话继续探索。</span><button type="button" onClick={startNew} className="font-semibold underline underline-offset-4">新对话</button></div> : null}
             <div className="relative mb-2">
               <button type="button" aria-expanded={pickerOpen} onClick={() => setPickerOpen(!pickerOpen)} className={`flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] transition ${thread?.resourceIds.length ? "bg-blue-50 text-blue-700" : "text-slate-500 hover:bg-slate-50"}`}><Icon name="book" className="size-3.5 shrink-0" /><span className="truncate">学习资料 {thread?.resourceIds.length ? `· ${thread.resourceIds.length} 份` : "· 未选择"}</span><Icon name="chevron" className="size-3" /></button>
               {pickerOpen && <div className="absolute bottom-10 left-0 z-20 max-h-72 w-[min(360px,calc(100vw-5rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 shadow-xl shadow-slate-200/70"><div className="mb-3 flex items-center justify-between"><p className="text-xs font-semibold text-slate-800">选择学习资料 · 最多 10 份</p><button type="button" onClick={() => setPickerOpen(false)} className="px-2 text-xs text-slate-400" aria-label="关闭资料选择">✕</button></div>{turns.length > 0 && <p className="mb-3 rounded-lg bg-slate-50 p-2 text-[11px] leading-5 text-slate-500">对话开始后资料范围固定；更换资料请开始新对话。</p>}{resourceError ? <div className="text-xs leading-5 text-slate-500">{resourceError}<button type="button" onClick={() => void loadResources()} className="ml-2 text-blue-700">重新加载</button></div> : resourcesLoading ? <p className="py-3 text-xs text-slate-400">正在加载资料…</p> : !resources.length ? <p className="py-3 text-xs leading-6 text-slate-500">还没有已完成导入的资料。<Link href="/learn" className="text-blue-700 underline">去添加</Link><br />不选择资料也可查询文献和个人记录。</p> : resources.map((resource) => <label key={resource.id} className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2.5 hover:bg-slate-50"><input type="checkbox" className="mt-0.5 accent-blue-600" checked={thread?.resourceIds.includes(resource.id) ?? false} disabled={busy || turns.length > 0 || (!thread?.resourceIds.includes(resource.id) && (thread?.resourceIds.length ?? 0) >= 10)} onChange={(event) => { if (thread) updateThread(thread.id, (item) => ({ ...item, resourceIds: event.target.checked ? [...item.resourceIds, resource.id] : item.resourceIds.filter((id) => id !== resource.id) })); }} /><span className="min-w-0"><span className="block break-words text-xs font-medium text-slate-700">{resource.title}</span><span className="mt-0.5 block text-[10px] uppercase text-slate-400">{resource.source_type}</span></span></label>)}</div>}
             </div>
             <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-2.5 transition focus-within:border-blue-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-50">
-              <label htmlFor="chat-input" className="sr-only">向学习助手提问</label><textarea id="chat-input" ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={inputKey} maxLength={4000} rows={2} disabled={atTurnLimit || needsRecovery} placeholder={needsRecovery ? "请先恢复上次请求，或开始新对话。" : "提出你的问题，或从上面的灵感开始…"} className="max-h-44 min-h-16 w-full resize-y border-0 bg-transparent px-2 py-1 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400 focus-visible:outline-none disabled:opacity-50" />
-              <div className="flex items-center justify-between gap-2 px-1"><span className="text-[10px] text-slate-400">{draft.length ? `${draft.length} / 4000` : "Enter 发送 · Shift + Enter 换行"}</span><button type="submit" aria-label="发送消息" disabled={busy || !draft.trim() || atTurnLimit || needsRecovery} className="grid size-8 place-items-center rounded-lg bg-blue-700 text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"><Icon name="send" className="size-4" /></button></div>
+              <label htmlFor="chat-input" className="sr-only">向科研助手提问</label><textarea id="chat-input" ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={inputKey} maxLength={4000} rows={2} disabled={needsRecovery} placeholder={needsRecovery ? "请先恢复上次请求，或开始新对话。" : "提出你的问题，或从上面的灵感开始…"} className="max-h-44 min-h-16 w-full resize-y border-0 bg-transparent px-2 py-1 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400 focus-visible:outline-none disabled:opacity-50" />
+              <div className="flex items-center justify-between gap-2 px-1"><span className="text-[10px] text-slate-400">{draft.length ? `${draft.length} / 4000` : "Enter 发送 · Shift + Enter 换行"}</span><button type="submit" aria-label="发送消息" disabled={busy || !draft.trim() || needsRecovery} className="grid size-8 place-items-center rounded-lg bg-blue-700 text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"><Icon name="send" className="size-4" /></button></div>
             </form>
-            <p className="mt-2 text-center text-[10px] leading-4 text-slate-400">可用资料与工具由账户权限决定。重要结论请结合引用核对。</p>
+            <p className="mt-2 text-center text-[10px] leading-4 text-slate-400">助手会参考最近几轮对话。追问较早的内容时，请补充论文名或关键词。</p>
           </div>
         </section>
       </div>

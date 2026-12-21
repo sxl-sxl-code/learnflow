@@ -14,6 +14,7 @@ from app.retrieval.embedding import EmbeddingProvider, get_embedding_provider
 from app.services.learning import get_or_create_user
 from app.services.concept_normalization import lock_owner
 from app.services.resource_pipeline import index_parsed_resource
+from app.services.integrations import model_settings
 from app.storage import get_object_storage
 
 
@@ -48,9 +49,9 @@ async def ingest_pdf_resource(
     llm_provider: DeepSeekProvider | None = None,
     embedding_provider: EmbeddingProvider | None = None,
 ) -> Resource:
-    provider = llm_provider or DeepSeekProvider()
-    embedder = embedding_provider or get_embedding_provider()
     try:
+        provider = llm_provider or DeepSeekProvider(model_settings(db, resource.user_id))
+        embedder = embedding_provider or get_embedding_provider()
         parsed = await PDFAdapter().parse(raw)
         page_count = max((item.metadata.get("page_end", 1) for item in parsed), default=0)
         await index_parsed_resource(db, resource, parsed, provider, embedder, {"page_count": page_count})

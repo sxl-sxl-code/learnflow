@@ -55,7 +55,7 @@ Quiz 独立使用 `LEARNING_WORKFLOW_BACKEND`，默认 `legacy`。如需节点�
 python scripts/workflow_checkpoints.py setup
 ```
 
-默认 Agent 限制包括 8 次工具调用、12 次模型请求和 120 秒；具体以 `.env` 和 [settings.py](../../backend/app/config/settings.py) 为准。真实模型请求可能产生费用。
+Agent 默认每次提问最多调用 20 次工具、请求 16 次模型，累计预算为 256,000 Token，最长执行 180 秒。每次模型请求前预留用量，收到完整用量后按实际值结算。未返回完整用量的请求保留预估值。应用不设每日提问次数上限，真实模型请求可能产生费用。可在 `.env` 中覆盖 [settings.py](../../backend/app/config/settings.py) 的默认值。
 
 主要接口均以 `/api/v1` 为前缀，登录后使用服务返回的 Bearer token。账户、导入、知识图谱、Quiz 和 Agent 参数请在运行中的 `/docs` 查看。Agent 使用 `POST /agent/runs` 创建任务、`GET /agent/runs/{run_id}` 查询；恢复请求时保持请求体和 `Idempotency-Key` 相同。
 

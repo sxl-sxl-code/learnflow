@@ -13,7 +13,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://learnflow:learnflow@localhost:5433/learnflow"
     redis_url: str = "redis://localhost:6379/0"
     llm_provider: str = "deepseek"
-    deepseek_api_key: str | None = None
+    integration_encryption_key: str | None = Field(default=None, repr=False, exclude=True)
+    deepseek_api_key: str | None = Field(default=None, repr=False)
+    openalex_api_key: str | None = Field(default=None, repr=False)
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-v4-flash"
     llm_timeout_seconds: float = 60.0
@@ -21,12 +23,12 @@ class Settings(BaseSettings):
     agent_runtime_backend: Literal["legacy", "harness"] = "harness"
     mcp_enabled: bool = False
     mcp_config_path: str = "configs/mcp/servers.local.json"
-    agent_max_tool_calls: int = Field(default=8, ge=0, le=30)
-    agent_max_llm_requests: int = Field(default=12, ge=0, le=40)
-    agent_max_tokens: int = Field(default=64000, ge=0)
+    agent_max_tool_calls: int = Field(default=20, ge=0, le=30)
+    agent_max_llm_requests: int = Field(default=16, ge=0, le=40)
+    agent_max_tokens: int = Field(default=256000, ge=0)
     agent_output_tokens: int = Field(default=2048, ge=64, le=4096)
     agent_json_mode: bool = True
-    agent_max_seconds: float = Field(default=120, gt=0, le=600)
+    agent_max_seconds: float = Field(default=180, gt=0, le=600)
     agent_tool_timeout_seconds: float = Field(default=10, gt=0, le=60)
     agent_max_retries: int = Field(default=1, ge=0, le=2)
     agent_min_retrieval_score: float = Field(default=0, ge=-1, le=1)
@@ -85,7 +87,7 @@ class Settings(BaseSettings):
     web_chunk_overlap: int = 160
     browser_render_timeout_ms: int = 30000
     web_ssrf_allowed_hosts: list[str] = []
-    github_token: str | None = None
+    github_token: str | None = Field(default=None, repr=False)
     github_request_timeout_seconds: float = 30.0
     github_max_files: int = 500
     github_max_file_size_kb: int = 512

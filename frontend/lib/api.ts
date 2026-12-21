@@ -12,7 +12,7 @@ import type {
   Review,
 } from "@/lib/types";
 
-const API_BASE =
+export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8010/api/v1";
 
 type ApiErrorBody = { detail?: string | Array<{ msg?: string }> };
@@ -24,7 +24,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isFormData = init?.body instanceof FormData;
   const auth = typeof window === "undefined" ? null : window.localStorage.getItem("learnflow.auth");
   let token: string | null = null;
