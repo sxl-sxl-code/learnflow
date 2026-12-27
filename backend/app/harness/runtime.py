@@ -31,7 +31,7 @@ class AgentRuntime:
         self.validator = validator or OutputValidator()
         self.budget = BudgetPolicy(config)
         self.log = log or ExecutionLog(config, run_id=self.row.id, trace_id=self.row.trace_id,
-            model=config.deepseek_model, role='agent', prompt_version=self.prompt_version)
+            model=config.llm_model, role='agent', prompt_version=self.prompt_version)
 
     def save(self, **changes):
         self.store.save(**changes)
@@ -40,7 +40,7 @@ class AgentRuntime:
         # Only allowlisted metadata. No raw args, prompts, results or exception messages.
         events = self.row.telemetry.get('events', [])
         event = dict(node=node, status=status, latency_ms=round((time.monotonic()-started)*1000, 3),
-                     model=self.settings.deepseek_model, prompt_version=self.prompt_version, **fields)
+                     model=self.settings.llm_model, prompt_version=self.prompt_version, **fields)
         self.save(events=[*events, event][-200:])
         category = ('MODEL_REQUEST_COMPLETED' if status == 'success' else 'MODEL_REQUEST_FAILED') if node == 'decide' else (
             'TOOL_EXECUTION_COMPLETED' if status == 'success' else 'TOOL_EXECUTION_FAILED')

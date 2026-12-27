@@ -1,10 +1,11 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const primary = [
-  ["/", "热点分析", "M3 18 9 11l4 4 8-10m-6 0h6v6"],
+  ["/", "科研发现", "M3 18 9 11l4 4 8-10m-6 0h6v6"],
   ["/search", "文献检索", "M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"],
   ["/reader", "论文精读", "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"],
   ["/library", "个人知识库", "M3 4v16M8 4v16M13 6l5-1 4 14-5 1z"],
@@ -23,69 +24,76 @@ const other = [
 
 export function Nav() {
   const pathname = usePathname();
-  function link([href, label, d]: string[]) {
-    const active = pathname === href;
+  const menu = useRef<HTMLDetailsElement>(null);
+  const rail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const node = menu.current;
+    if (!node) return;
+    node.open = false;
+    const bar = rail.current;
+    const active = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (bar && active) {
+      bar.scrollLeft += active.getBoundingClientRect().left - bar.getBoundingClientRect().left
+        - (bar.clientWidth - active.clientWidth) / 2;
+    }
+    function outside(event: PointerEvent) {
+      if (node && !node.contains(event.target as Node)) node.open = false;
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [pathname]);
+
+  function link([href, label, path]: string[], iconOnly = false) {
     return (
-      <Link
-        href={href}
-        key={href}
-        aria-current={active ? "page" : undefined}
-        className={`flex shrink-0 items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${active ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50"}`}
-      >
-        {d && (
-          <svg
-            aria-hidden="true"
-            width="19"
-            height="19"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d={d} />
-          </svg>
-        )}
-        {label}
+      <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}
+        className={iconOnly ? "tool-link" : "nav-link"} title={label} aria-label={label}>
+        {path && <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"
+          stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path d={path} />
+        </svg>}
+        {!iconOnly && label}
       </Link>
     );
   }
   return (
-    <aside className="border-b border-slate-200 bg-white md:fixed md:inset-y-0 md:w-64 md:overflow-y-auto md:border-r">
-      <div className="flex min-h-full flex-col px-4 py-3 md:p-5">
-        <div className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3 px-2 py-2 md:mb-7">
-            <span className="grid size-10 place-items-center rounded-xl bg-blue-700 font-bold text-white">
-              LF
-            </span>
-            <span className="font-bold tracking-tight text-slate-900">
-              LearnFlow
-              <span className="block text-[10px] font-semibold tracking-[0.23em] text-blue-700">
-                RESEARCH
-              </span>
-            </span>
-          </Link>
-          <div className="flex gap-4 text-sm text-blue-700 md:hidden">
-            <Link href="/settings">API 设置</Link>
-            <Link href="/auth">账户</Link>
+    <header className="workspace-shell masthead">
+      <Link href="/" className="wordmark" aria-label="LearnFlow Research">
+        <svg width="43" height="36" viewBox="0 0 46 36" aria-hidden="true">
+          <defs>
+            <linearGradient id="flow" x2="1" y2="1">
+              <stop stopColor="#5DF69A" /><stop offset=".55" stopColor="#26D6CE" /><stop offset="1" stopColor="#058E94" />
+            </linearGradient>
+          </defs>
+          <path fill="url(#flow)" d="M16 3h15a12 12 0 0 1 0 24H19L8 16Z"/>
+          <path fill="#137D80" d="M16 3h8l9 24H19L8 16Z"/>
+          <path fill="#63E6E6" d="M16 3a15 15 0 0 0 0 30h14Z"/>
+        </svg>
+        <span>LearnFlow<small>Research</small></span>
+      </Link>
+      <nav ref={rail} aria-label="科研工作台" className="nav-rail">
+        {primary.map(item => link(item))}
+      </nav>
+      <div className="tools">
+        <details ref={menu} onKeyDown={e => {
+          if (e.key === "Escape") {
+            e.currentTarget.open = false;
+            e.currentTarget.querySelector("summary")?.focus();
+          }
+        }}>
+          <summary className="tool-link" aria-label="学习工具" title="学习工具"
+            data-active={other.some(([href]) => href === pathname)}>
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              {[1, 12].map(x => [1, 12].map(y => <rect x={x} y={y} width="7" height="7" rx="2" key={x+"-"+y}/>))}
+            </svg>
+          </summary>
+          <div className="tool-menu" onClick={() => { if (menu.current) menu.current.open = false; }}>
+            <p className="px-3 py-2 text-xs text-slate-500">学习工具</p>
+            {other.map(item => link(item))}
           </div>
-        </div>
-        <nav className="flex gap-1 overflow-x-auto md:flex-col">
-          {primary.map(link)}
-          <div className="flex md:hidden">{other.map(link)}</div>
-        </nav>
-        <div className="mt-6 hidden border-t border-slate-100 pt-4 md:block">
-          <details open={other.some(([href]) => href === pathname)}>
-            <summary className="cursor-pointer px-4 py-2 text-sm text-slate-500">学习工具</summary>
-            {other.map(link)}
-          </details>
-        </div>
-        <div className="mt-auto hidden pt-6 md:block">
-          {link(settings)}
-          {link(["/auth", "我的账户", "M3 21a9 9 0 0 1 18 0M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0"])}
-        </div>
+        </details>
+        {link(settings, true)}
+        {link(["/auth", "我的账户", "M3 21a9 9 0 0 1 18 0M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0"], true)}
       </div>
-    </aside>
+    </header>
   );
 }

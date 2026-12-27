@@ -8,7 +8,9 @@ import { research, errorText, type Entry } from "@/lib/research";
 
 export function Workspace({
   children,
+  guest,
 }: {
+  guest?: ReactNode;
   children: (entries: Entry[], update: (item: Entry) => void) => ReactNode;
 }) {
   const [rows, setRows] = useState<Entry[]>();
@@ -39,10 +41,10 @@ export function Workspace({
     };
   }, []);
   if (!auth)
-    return (
+    return guest ?? (
       <EmptyState
         title="打开你的科研工作台"
-        description="登录后检索 OpenAlex 文献、比较研究趋势，并在个人知识库中精读论文。"
+        description="登录后检索文献、比较研究趋势，并在个人知识库中精读论文。"
         action={
           <Link href="/auth" className={primaryButton}>
             登录或注册

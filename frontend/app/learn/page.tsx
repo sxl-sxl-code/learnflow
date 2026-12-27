@@ -213,7 +213,7 @@ export default function LearnPage() {
             <ul className="mt-3 space-y-2 text-sm text-slate-600">
               <li>• Web URL / Text / Markdown / PDF</li>
               <li>• 静态解析 + Browser fallback</li>
-              <li>• DeepSeek Concept 提取</li>
+              <li>• AI 概念提取</li>
               <li>• 初始 Memory / Mastery</li>
             </ul>
           </Card>

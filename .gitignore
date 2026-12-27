@@ -119,3 +119,9 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Locally served PDF.js worker and fonts, generated before dev/build
+/frontend/public/pdfjs/
+
+/configs/translation/
+!/docs/bilingual-search.md

@@ -9,7 +9,7 @@ class MeteredJsonProvider:
         self.provider = DeepSeekProvider(settings)
         self.max_requests = max_requests
         self.meter = {'llm_requests': 0}
-        self.log = ExecutionLog(settings, role=role, model=settings.deepseek_model)
+        self.log = ExecutionLog(settings, role=role, model=settings.llm_model)
 
     @property
     def calls(self):

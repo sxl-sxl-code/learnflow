@@ -143,7 +143,7 @@ async def run_agent(db, user_id, task, resource_ids, provider, settings, *, requ
         .order_by(ResourceConcept.resource_id, ResourceConcept.concept_id))]
     config = {k: v for k, v in settings.model_dump().items() if k.startswith('agent_') and not k.startswith('agent_log_')}
     fingerprint = digest(dict(user_id=user_id, task=task, resources=context.resource_ids, config=config,
-                              model=settings.deepseek_model, base_url=settings.deepseek_base_url,
+                              model=settings.llm_model, base_url=settings.llm_base_url,
                               tools=sorted(dispatcher.allowed), tool_manifest=dispatcher.fingerprint, prompt=PROMPT_VERSION, prompt_sha256=digest(effective_prompt),
                               parent=parent_run_id, strategy=strategy, identity_bindings=identity_bindings))
     key = digest(request_id or str(uuid.uuid4()))

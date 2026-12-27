@@ -61,7 +61,7 @@ def evaluation_settings(args, **defaults):
     if args.config_data.get("model"):
         values["deepseek_model"] = args.config_data["model"]
     if not args.live_llm:
-        values["deepseek_api_key"] = ""
+        values.update(llm_provider="deepseek", deepseek_api_key="")
     values.update(app_env="test", workflow_checkpointer="memory", rate_limit_enabled=False, job_backend="background")
     settings = Settings(_env_file=".env" if args.live_llm else None, **values)
     args.model_name = settings.deepseek_model

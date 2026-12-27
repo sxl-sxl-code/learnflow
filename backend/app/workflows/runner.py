@@ -32,7 +32,7 @@ def quiz_result(db, run):
 
 async def run_quiz_workflow(db, user_id, session_id, count, provider, request_id=None, *, settings=None,
                             backend=None, checkpointer=None, fault_hook=None, thread_id=None):
-    settings = settings or get_settings()
+    settings = settings or getattr(provider, "settings", None) or get_settings()
     backend = backend or settings.learning_workflow_backend
     if backend not in {"legacy", "validated", "langgraph"}:
         raise ValueError("invalid workflow backend")
@@ -43,7 +43,9 @@ async def run_quiz_workflow(db, user_id, session_id, count, provider, request_id
     if not session or not resource or session.user_id != user_id or resource.user_id != user_id:
         raise LookupError("learning session not found")
     config = {k: v for k, v in settings.model_dump().items() if k.startswith("workflow_") and k not in {"workflow_checkpoint_url", "workflow_checkpointer"}}
-    config.update(model=settings.deepseek_model, prompt_version=PROMPT_VERSION)
+    config.update(model=settings.llm_model, prompt_version=PROMPT_VERSION)
+    if settings.llm_provider != "deepseek":
+        config.update(provider=settings.llm_provider, base_url=settings.llm_base_url)
     fingerprint = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
     if thread_id:
         run = owned_run(db, user_id, thread_id)

@@ -3,6 +3,7 @@ from functools import lru_cache
 from pydantic import Field, model_validator
 from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from app.llm.endpoints import OFFICIAL, PROVIDERS
 from app.config.embedding_profiles import load_embedding_profile
 
 
@@ -13,6 +14,16 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://learnflow:learnflow@localhost:5433/learnflow"
     redis_url: str = "redis://localhost:6379/0"
     llm_provider: str = "deepseek"
+    llm_custom_base_urls: list[str] = []
+    openai_api_key: str | None = Field(None, repr=False, exclude=True)
+    anthropic_api_key: str | None = Field(None, repr=False, exclude=True)
+    gemini_api_key: str | None = Field(None, repr=False, exclude=True)
+    custom_api_key: str | None = Field(None, repr=False, exclude=True)
+    openai_model: str = "gpt-5.4-mini"
+    anthropic_model: str = "claude-sonnet-4-6"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    custom_model: str = ""
+    custom_base_url: str = ""
     integration_encryption_key: str | None = Field(default=None, repr=False, exclude=True)
     deepseek_api_key: str | None = Field(default=None, repr=False)
     openalex_api_key: str | None = Field(default=None, repr=False)
@@ -120,8 +131,26 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property
+    def llm_model(self) -> str:
+        return getattr(self, f"{self.llm_provider}_model") if self.llm_provider in PROVIDERS else ""
+
+    @property
+    def llm_base_url(self) -> str:
+        if self.llm_provider == "deepseek":
+            return self.deepseek_base_url
+        if self.llm_provider == "custom":
+            return self.custom_base_url
+        return OFFICIAL.get(self.llm_provider, "")
+
+    @property
+    def llm_api_key(self) -> str | None:
+        if self.llm_provider in PROVIDERS:
+            return getattr(self, f"{self.llm_provider}_api_key")
+        return None
+
+    @property
     def llm_configured(self) -> bool:
-        return self.llm_provider == "deepseek" and bool(self.deepseek_api_key)
+        return bool(self.llm_api_key and self.llm_model and self.llm_base_url)
 
     @model_validator(mode="after")
     def validate_production(self) -> "Settings":

@@ -158,3 +158,108 @@ def test_storage_key_is_persistent_in_dev_and_required_in_production(config, tmp
     monkeypatch.setattr(config, "app_env", "production")
     with pytest.raises(HTTPException):
         integrations.cipher()
+
+
+def test_multimodel_credentials_selection_and_custom_endpoint_isolation(config, monkeypatch):
+    roots = ["https://first.example/v1", "https://second.example/v1"]
+    monkeypatch.setattr(config, "llm_custom_base_urls", roots)
+
+    async def scenario():
+        async with setup() as (db, client, headers):
+            client.headers.update(headers[0])
+
+            async def post(path, **fields):
+                response = await client.post("/integrations/" + path, json=fields)
+                assert "private-secret" not in response.text
+                return response
+
+            assert (await post("openai", secret="private-secret", base_url=roots[0])).status_code == 422
+            assert (await post("openai", secret="private-secret", model="first")).is_success
+            assert (await post("openai", model="second")).is_success
+            assert (await post("anthropic", secret="claude-key", model="claude-test")).is_success
+            assert (await post("gemini", secret="google-key")).is_success
+            cfg = integrations.model_settings(db, "one")
+            assert (cfg.llm_api_key, cfg.llm_model, cfg.llm_base_url) == (
+                "private-secret", "second", "https://api.openai.com/v1")
+            assert integrations.model_settings(db, "two") is config
+            assert (await post("default/anthropic")).is_success
+            cfg = integrations.model_settings(db, "one")
+            assert cfg.llm_model == "claude-test" and cfg.llm_api_key == "claude-key"
+            assert cfg.llm_base_url == "https://api.anthropic.com/v1"
+            assert (await post("custom", secret="private-secret", model="other",
+                               base_url=roots[0] + "/bad")).status_code == 422
+            assert (await post("custom", secret="private-secret", model="other", base_url=roots[0])).is_success
+            assert (await post("custom", model="same", base_url=roots[1])).status_code == 422
+            assert (await post("default/custom")).is_success
+            assert integrations.model_settings(db, "one").llm_base_url == roots[0]
+            status = await client.get("/integrations")
+            assert status.json()["active"] == "custom"
+            assert status.json()["profiles"]["openai"]["model"] == "second"
+            assert all(key not in status.text for key in ("private-secret", "claude-key", "google-key"))
+            monkeypatch.setattr(config, "llm_custom_base_urls", [])
+            with pytest.raises(HTTPException):
+                integrations.model_settings(db, "one")
+            assert (await post("custom/remove")).is_success
+            assert integrations.model_settings(db, "one") is config
+            client.headers.update(headers[1])
+            assert (await post("default/openai")).status_code == 422
+            assert (await post("openai/test")).status_code == 422
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("service", ["deepseek", "openai", "anthropic", "gemini", "custom"])
+def test_model_routes_json_and_tools(config, service):
+    import json
+    from app.llm.provider import ChatProvider
+    from app.llm.endpoints import OFFICIAL
+    root = OFFICIAL.get(service, "https://custom.example/v1")
+    cfg = config.model_copy(update={
+        "llm_provider": service, f"{service}_api_key": "key", f"{service}_model": "example",
+        "deepseek_base_url": OFFICIAL["deepseek"], "custom_base_url": root,
+    })
+    provider = ChatProvider(cfg)
+    tool = {"id": "t1", "type": "function", "function": {"name": "test", "arguments": "{}"}}
+    if service == "gemini":
+        tool["extra_content"] = {"google": {"thought_signature": "signature"}}
+
+    async def send(request, **kwargs):
+        assert str(request.url) == root + "/chat/completions"
+        assert request.headers["Authorization"] == "Bearer key"
+        payload = json.loads(request.content)
+        assert payload["model"] == "example"
+        assert ("thinking" in payload) == (service == "deepseek")
+        assert ("max_completion_tokens" in payload) == (service == "openai")
+        if service in {"custom", "anthropic"} or (service == "gemini" and "tools" in payload):
+            assert "response_format" not in payload
+        choice = {"message": {"content": '{"answer":"ok"}'}, "finish_reason": "stop"}
+        if "tools" in payload:
+            choice = {"message": {"tool_calls": [tool]}, "finish_reason": "tool_calls"}
+        return httpx.Response(200, request=request, json={"choices": [choice]})
+
+    async def scenario():
+        with patch.object(httpx.AsyncClient, "send", side_effect=send):
+            assert await provider.complete_json("output", "test") == {"answer": "ok"}
+            result = await provider.complete_tools([{"role": "user", "content": "test"}],
+                                                   [{"type": "function"}], max_tokens=100)
+            assert result["message"]["tool_calls"] == [tool]
+    asyncio.run(scenario())
+
+
+def test_saved_claude_key_lists_models_using_native_auth_and_no_echo():
+    async def scenario():
+        async with setup() as (db, client, headers):
+            client.headers.update(headers[0])
+            secret = "test-private-key"
+            assert (await client.post("/integrations/anthropic", json={"secret": secret})).is_success
+
+            async def models(url, **kwargs):
+                request = httpx.Request("GET", url, **kwargs)
+                assert str(request.url) == "https://api.anthropic.com/v1/models"
+                assert request.headers["x-api-key"] == secret
+                assert "authorization" not in request.headers
+                return httpx.Response(200, request=request, json={"data": [{"id": "claude-test"}, {"id": secret}]})
+
+            with patch.object(httpx.AsyncClient, "get", side_effect=models):
+                result = await client.post("/integrations/anthropic/test")
+                assert result.json() == {"ok": True, "models": ["claude-test"]}
+    asyncio.run(scenario())

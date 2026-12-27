@@ -2,6 +2,7 @@
 
 import asyncio
 from collections import OrderedDict
+import hashlib
 import json
 import re
 from weakref import WeakValueDictionary
@@ -13,8 +14,11 @@ from sqlalchemy.orm import defer
 
 from app.llm.provider import DeepSeekProvider, LLMError
 from app.models import ContentUnit
+from app.ingestion.pdf import _parse_pdf, _split_text
+from app.storage import get_object_storage
 from app.retrieval.retriever import retrieve_resource_units
 from app.services import scholar
+from app.services.pdf_selection import selection_evidence
 from app.services.integrations import model_settings
 
 TASKS = {
@@ -26,7 +30,7 @@ TASKS = {
     "review": "按主题撰写中文综述草稿，指出共识、分歧、证据缺口与检索局限。只涵盖所选材料。",
 }
 
-# Only summaries of public OpenAlex records, never user documents or notes.
+# Only summaries of public scholarly records, never user documents or notes.
 _introductions = OrderedDict()
 _intro_locks = WeakValueDictionary()
 
@@ -39,7 +43,8 @@ async def chinese_abstract(work_id: str, db=None, user_id=None) -> str:
     abstract = paper["abstract"].strip()
     if not abstract:
         raise HTTPException(422, "未找到可用的摘要。")
-    key = (user_id, work_id, paper["title"], abstract, provider.settings.deepseek_model)
+    key = (user_id, work_id, paper["title"], abstract, getattr(provider.settings, "llm_base_url", ""),
+           getattr(provider.settings, "llm_model", None))
     async with _intro_locks.setdefault(key, asyncio.Lock()):
         if key in _introductions:
             _introductions.move_to_end(key)
@@ -86,6 +91,38 @@ def excerpt(unit, resource):
         "page_end": meta.get("page_end"),
         "text": unit.text,
     }
+
+
+async def reading_sections(db, resource, *, anchors=True):
+    # Re-read stored originals so existing uploads benefit without changing index IDs.
+    key = (resource.resource_metadata or {}).get("object_key")
+    if resource.source_type == "pdf" and key == f"users/{resource.user_id}/resources/{resource.id}/source.pdf":
+        def parse():
+            return _parse_pdf(get_object_storage().get(key), reading=True)
+
+        try:
+            parsed = await asyncio.to_thread(parse)
+        except Exception:
+            parsed = []
+        if parsed:
+            sections = [{
+                "id": f"section:{resource.id}:{i}:" + hashlib.sha256(u.text.encode()).hexdigest()[:12],
+                "resource_id": resource.id, "title": resource.title, "text": u.text,
+                "scope": "PDF 小节" if u.hierarchy else "PDF 页", **u.metadata,
+            } for i, u in enumerate(parsed)]
+            if anchors:
+                # Preserve links from existing citations, even for older indexes.
+                by_page = {}
+                for section in sections:
+                    for page in range(section["page"], section["page_end"] + 1):
+                        by_page.setdefault(page, []).append(section)
+                for unit in units_for(db, resource):
+                    choices = by_page.get(unit.unit_metadata.get("page"), [])
+                    if choices:
+                        match = next((s for s in choices if unit.text[:60] in s["text"]), choices[0])
+                        match.setdefault("anchors", []).append(unit.id)
+            return sections
+    return [excerpt(unit, resource) for unit in units_for(db, resource)]
 
 
 async def select_units(db, resource, query, limit, focus=None):
@@ -135,11 +172,32 @@ class Report(BaseModel):
     paragraphs: list[Paragraph] = Field(min_length=1, max_length=16)
 
 
-async def analyze(db, resources, task, question, focus):
+async def analyze(db, resources, task, question, focus, selection=None):
     evidence = []
     for resource in resources:
+        if selection:
+            evidence.append(await selection_evidence(resource, selection))
+            continue
         query = question if task == "question" else ""
-        selected = await select_units(db, resource, query, (8 if query else 24) // len(resources) or 1, focus)
+        limit = (8 if query else 24) // len(resources) or 1
+        if focus and focus.startswith("section:"):
+            sections = await reading_sections(db, resource, anchors=False)
+            section = next((s for s in sections if s["id"] == focus), None)
+            if not section:
+                raise HTTPException(404, "所选小节已变化，请刷新后重新选择。")
+            parts = _split_text(section["text"], 1800, 0)
+            if len(parts) > limit:
+                if query:
+                    words = re.findall(r"[a-z0-9]+|[一-鿿]", query.casefold())
+                    def score(text):
+                        body = text.casefold()
+                        return -sum(w in body for w in set(words))
+                    parts = sorted(parts, key=score)[:limit]
+                else:
+                    parts = [parts[round(i * (len(parts) - 1) / (limit - 1))] for i in range(limit)]
+            evidence.extend({**section, "text": text} for text in parts)
+            continue
+        selected = await select_units(db, resource, query, limit, focus)
         for unit in selected:
             item = excerpt(unit, resource)
             item["text"] = item["text"][

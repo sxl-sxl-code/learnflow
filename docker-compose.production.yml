@@ -77,7 +77,7 @@ services:
       - embedding_cache:/app/data/huggingface
       - agent_logs:/app/data/logs
     ports:
-      - "8010:8010"
+      - "${APP_BIND_PREFIX:-}8010:8010"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -116,7 +116,7 @@ services:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://127.0.0.1:8010/api/v1}
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${APP_BIND_PREFIX:-}3000:3000"
     depends_on:
       api:
         condition: service_healthy

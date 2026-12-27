@@ -336,3 +336,113 @@ def test_source_and_year_filters_apply_before_pagination(monkeypatch):
                 assert (await c.get("search?" + query)).status_code == 422
 
     asyncio.run(scenario())
+
+
+def test_crossref_search_cooldown_doi_and_filters(monkeypatch):
+    monkeypatch.setattr(scholar, "_retry_at", 0)
+    monkeypatch.setattr(scholar.get_settings(), "openalex_api_key", "private-openalex")
+    calls = []
+    work = {"DOI": "10.1234/AbC", "title": ["A title"], "published": {"date-parts": [[2025, 2]]},
+            "type": "journal-article", "author": [{"given": "Ada", "family": "Li"}],
+            "abstract": "<jats:p>One &amp; two</jats:p>", "is-referenced-by-count": 5}
+
+    async def send(self, request, **kwargs):
+        calls.append(request)
+        if request.url.host == "api.openalex.org":
+            assert request.headers["authorization"] == "Bearer private-openalex"
+            return httpx.Response(429, request=request, headers={"Retry-After": "25"})
+        assert request.url.host == "api.crossref.org" and "authorization" not in request.headers
+        assert "private-openalex" not in str(request.url)
+        message = {"total-results": 50, "items": [work]} if request.url.path == "/works" else work
+        return httpx.Response(200, request=request, json={"message": message})
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+
+    async def scenario():
+        data = await scholar.search("alpha", 0, None, "cited", 2, "2024-2025", "journal")
+        assert data["provider"] == "crossref" and data["total"] == 50
+        params = calls[1].url.params
+        assert params["filter"] == "type:journal-article,from-pub-date:2024-01-01,until-pub-date:2025-12-31"
+        assert params["offset"] == "10" and params["sort"] == "is-referenced-by-count"
+        item = data["items"][0]
+        assert item["abstract"] == "One & two" and item["authors"] == ["Ada Li"]
+        assert item["id"] == "CR:10.1234/abc" and item["date"] == "2025-02"
+        assert (await scholar.get_paper(item["id"])) == item
+        await scholar.search("beta", 30, None, "recent", 1)
+        assert len(calls) == 3 and calls[-1].url.host == "api.crossref.org"
+        for extra in [{"topic": "T123"}, {"source_ids": "S1"}]:
+            with pytest.raises(HTTPException, match="Crossref"):
+                await scholar.search("alpha", 0, order="recent", page=1, **{"topic": None, **extra})
+        scholar._cache.clear()
+        assert (await scholar.get_paper(item["id"])) == item
+        assert calls[-1].url.path == "/works/10.1234/abc"
+        assert (await scholar.search("https://doi.org/10.1234/AbC", 0, None, "recent", 1))["items"] == [item]
+        assert len(calls) == 4
+    asyncio.run(scenario())
+
+
+def test_trends_use_same_fallback_for_both_periods_and_reject_invalid_queries(monkeypatch):
+    from app.services import crossref
+    calls = []
+
+    async def primary(path, params):
+        if "from_publication_date:2024-03-01" in params["filter"]:
+            return {"meta": {"count": 999}, "group_by": []}
+        raise HTTPException(429, "quota")
+
+    async def backup(**params):
+        calls.append(params)
+        assert params["count"]
+        return {"total": 100 + len(calls)}
+
+    monkeypatch.setattr(scholar, "window", lambda days: (date(2024, 3, 1), date(2024, 3, 30)))
+    monkeypatch.setattr(scholar, "_fetch", primary)
+    monkeypatch.setattr(crossref, "fetch", backup)
+    data = asyncio.run(scholar.trends("cities", 30))
+    assert data["provider"] == "crossref" and not data["topics"]
+    assert (data["current"], data["previous"]) == (101, 102)
+    assert calls[0]["start"] == data["start"] and calls[1]["end"] == data["previous_end"]
+    with pytest.raises(HTTPException):
+        asyncio.run(scholar.search("a,type:book", 0, None, "recent", 1))
+    assert len(calls) == 2
+
+
+def test_concurrent_identical_searches_share_a_request(monkeypatch):
+    calls = []
+
+    async def fetch(path, params):
+        calls.append(params)
+        await asyncio.sleep(0)
+        return {"meta": {"count": 0}, "results": []}
+
+    async def scenario():
+        monkeypatch.setattr(scholar, "_fetch", fetch)
+        results = await asyncio.gather(*(scholar.search("water", 0, None, "recent", 1) for _ in range(5)))
+        assert all(result["total"] == 0 for result in results)
+        assert len(calls) == 1
+    asyncio.run(scenario())
+
+
+def test_crossref_bookmark_matches_openalex_by_doi(monkeypatch):
+    from app.services import crossref
+    from app.api.research import WorkRef, bookmark
+
+    item = crossref.record({"DOI": "10.1234/ITEM", "title": ["Study"], "abstract": "Findings"})
+
+    async def lookup(work_id):
+        if work_id == item["id"]:
+            return item
+        return {**item, "provider": "openalex", "id": "W99"}
+
+    monkeypatch.setattr(scholar, "get_paper", lookup)
+
+    async def scenario():
+        with isolated_db() as db:
+            user = User(email="reader@example.test")
+            db.add(user)
+            db.commit()
+            result = await bookmark(WorkRef(work_id=item["id"]), db, user)
+            assert result.source_url == result.canonical_url == "https://doi.org/10.1234/item"
+            assert result.resource_metadata["paper"]["abstract"] == "Findings"
+            assert (await bookmark(WorkRef(work_id="W99"), db, user)).id == result.id
+    asyncio.run(scenario())

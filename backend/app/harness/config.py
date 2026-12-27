@@ -13,3 +13,7 @@ class HarnessConfig:
     agent_max_seconds: float = 180
     deepseek_model: str = 'mock'
     agent_log_path: str | None = None
+
+    @property
+    def llm_model(self):
+        return self.deepseek_model

@@ -1,0 +1,74 @@
+.pdf-reader { border:1px solid #e0e8e6; border-radius:12px; overflow:hidden; background:#fff; }
+.pdf-controls { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px; padding:8px; color:#374142; font-size:13px; font-variant-numeric:tabular-nums; }
+.pdf-controls button,.pdf-actions button { padding:5px 8px; border-radius:6px; min-width:28px; }
+.pdf-controls button:hover,.pdf-controls button[aria-pressed=true] { background:#d9faf8; color:#076862; }
+.pdf-scroll { height:68vh; min-height:320px; overflow:auto; background:#e8eeed; padding:12px 0; overscroll-behavior:contain; }
+.pdf-sheet { margin:auto; position:relative; background:white; isolation:isolate; box-shadow:0 2px 9px #23403a21; }
+.pdf-sheet canvas { display:block; max-width:none; }
+.pdf-actions { position:absolute; z-index:5; width:min(262px,calc(100% - 8px)); background:#292a2f; color:white; font-size:13px; padding:5px; border-radius:12px; box-shadow:0 4px 15px #15264b40; }
+.pdf-actions button:hover { background:#465451; }
+/* PDF.js 5 text positioning variables are populated by TextLayer. */
+.pdf-text {
+  --scale-round-x:1px; --scale-round-y:1px; --min-font-size:1;
+  position:absolute; inset:0; overflow:clip; line-height:1; text-align:initial;
+  transform-origin:0 0; text-size-adjust:none; -webkit-text-size-adjust:none;
+  user-select:text; -webkit-user-select:text; forced-color-adjust:none;
+}
+.pdf-text :is(span,br) {
+  position:absolute; color:transparent; white-space:pre; cursor:text; transform-origin:0 0;
+  font-size:calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height,0px));
+  transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1)) scale(calc(1 / var(--min-font-size)));
+}
+.pdf-text .markedContent { display:contents; }
+.pdf-text ::selection { color:transparent; background:#63e6e677; }
+.pdf-text[data-main-rotation="90"] { transform:rotate(90deg) translateY(-100%); }
+.pdf-text[data-main-rotation="180"] { transform:rotate(180deg) translate(-100%,-100%); }
+.pdf-text[data-main-rotation="270"] { transform:rotate(270deg) translateX(-100%); }
+
+.pdf-reader { container-type: inline-size; }
+.pdf-controls { display:grid; grid-template-columns:auto 1fr auto 1fr; }
+.pdf-controls > button { justify-self:start; }
+.pdf-controls > div:last-child { justify-self:end; }
+.pdf-pager { gap:6px; white-space:nowrap; }
+.pdf-pager button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  padding:0 12px; min-height:38px; border-radius:10px;
+  font-size:14px; font-weight:600; background:#096963; color:white;
+}
+.pdf-pager button span { font-size:19px; line-height:1; }
+.pdf-pager button:disabled { background:#e9efef; color:#657576; opacity:1; }
+.pdf-pager button:enabled:hover { background:#064942; color:white; }
+.pdf-pager input { height:36px; font-size:15px; font-weight:600; }
+@container (max-width: 590px) {
+  .pdf-controls { grid-template-columns:auto 1fr auto; }
+  .pdf-pager { grid-column:1/-1; grid-row:2; justify-content:center; }
+  .pdf-pager button { padding:0 7px; min-height:42px; }
+}
+@container (max-width: 310px) {
+  .pdf-pager button span { display:none; }
+}
+@media (min-width: 1024px) {
+  .pdf-desk {
+    height: max(540px, calc(100dvh - 32px));
+    grid-template-rows:minmax(0,1fr);
+    align-items:stretch;
+  }
+  .pdf-desk.reader-wide { height:auto; }
+  .pdf-desk #reading-source, .pdf-desk .reading-tools { min-height:0; }
+  .pdf-desk #reading-source > section, .pdf-desk .pdf-reader {
+    display:flex; flex-direction:column; height:100%; min-height:0;
+  }
+  .pdf-desk .pdf-reader, .pdf-desk .pdf-viewport, .pdf-desk .reading-sections {
+    flex:1; min-height:0; max-height:none;
+  }
+  .pdf-desk .pdf-scroll { height:100%; min-height:0; }
+  .pdf-desk .reading-tools {
+    display:grid; grid-template-rows:fit-content(59%) minmax(0,1fr); gap:16px;
+  }
+  .pdf-desk .reading-tools > section { overflow:auto; margin:0; padding:16px; }
+  .pdf-desk .reading-tools > section:last-child { display:flex; flex-direction:column; }
+  .pdf-desk .reading-tools > section:last-child > * { flex-shrink:0; }
+  .pdf-desk .reading-tools #notes { flex:1 0 72px; resize:none; }
+  .pdf-desk .reading-tools > section:last-child > button { align-self:flex-start; }
+  .pdf-desk .reading-tools p:empty { display:none; }
+}

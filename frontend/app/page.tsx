@@ -1,64 +1,79 @@
 "use client";
 
+import { Discovery } from "@/components/discovery";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Card, ErrorBanner, primaryButton } from "@/components/ui";
-import { Examples, Period, Workspace } from "@/components/research";
-import { errorText, research, scope, type Entry, type Radar } from "@/lib/research";
+import { useState } from "react";
+import { Card, primaryButton } from "@/components/ui";
+import { Workspace } from "@/components/research";
+import { scope, type Entry } from "@/lib/research";
 import { storage } from "@/lib/storage";
 
 export default function Home() {
   return (
-    <div className="space-y-6">
-      <header className="relative isolate overflow-hidden rounded-3xl bg-[#112856] px-6 py-8 text-white sm:p-10">
-        <svg
-          viewBox="0 0 400 260"
-          fill="none"
-          className="absolute -right-10 -top-5 -z-10 h-72 opacity-35 sm:opacity-90"
-          aria-hidden="true"
-        >
-          <g transform="translate(215 135)" stroke="#779eee" strokeWidth="0.9">
-            {[35, 65, 95, 125, 155, 185].map((r) => (
-              <circle key={r} r={r} opacity={1 - r / 220} />
-            ))}
-            <path d="M-190 0H190M0-135V135M-110 110 110-110M-110-110 110 110" opacity=".35" />
-            <path d="M0 0L-52-145A154 154 0 0 1 138-70Z" fill="#4886ff" opacity=".25" />
-            <path d="M0 0L138-70" stroke="#8adfff" strokeWidth="2" />
-            {[
-              [60, -29],
-              [-95, 0],
-              [0, -95],
-              [89, 88],
-              [-45, -45],
-              [117, -43],
-            ].map(([x, y]) => (
-              <g key={x}>
-                <circle cx={x} cy={y} r="10" fill="#77dcf6" opacity=".25" />
-                <circle cx={x} cy={y} r="4" fill="#a6f1ff" />
-              </g>
-            ))}
-          </g>
+    <Workspace guest={<Welcome />}>{(rows, update) => <Explorer rows={rows} update={update} />}</Workspace>
+  );
+}
+
+function Welcome() {
+  return (
+    <div className="space-y-5">
+      <header className="surface relative isolate overflow-hidden px-6 py-7 sm:px-9 sm:py-8">
+        <svg viewBox="0 0 600 240" aria-hidden="true" preserveAspectRatio="xMaxYMax meet"
+          className="absolute bottom-0 right-0 -z-10 w-[54%] opacity-40 lg:opacity-100">
+          <defs>
+            <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+              <path d="M0 0V7" stroke="#325253" strokeWidth="1.2" opacity=".32" />
+            </pattern>
+          </defs>
+          <path d="M85 240Q205 -102 420 104T655 50V240Z" fill="url(#hatch)" />
+          <path d="M55 240C182 240 215 28 336 68S490 228 625 53V240Z" fill="var(--color-sun)" />
+          <path d="M103 240C246 236 255 106 384 132S480 25 610 26V240Z" fill="var(--color-mint)" />
+          <path d="M155 240C300 180 321 222 420 188S520 70 615 98V240Z" fill="var(--color-aqua)" />
+          <path d="M95 237Q258 116 336 68T529 74" stroke="#303636" fill="none" strokeDasharray="4 6" />
+          {[[336,68],[529,74],[420,188]].map(([x,y]) => (
+            <circle key={x} cx={x} cy={y} r="6" fill="#292a2f" stroke="white" strokeWidth="3"/>
+          ))}
         </svg>
-        <p className="text-xs font-semibold tracking-[0.22em] text-blue-200">RESEARCH RADAR</p>
-        <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">研究热点发现</h1>
-        <p className="mt-3 max-w-lg text-sm leading-6 text-blue-100">
-          比较相邻时段的发文量，找到增长中的方向，再回到论文核对。
+        <p className="flex items-center gap-2 text-xs font-semibold tracking-[.16em] text-blue-800">
+          <span className="size-2 rounded-full bg-blue-500" /> RESEARCH RADAR
+        </p>
+        <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">科研发现</h1>
+        <p className="mt-3 max-w-lg text-sm leading-6 text-slate-600">
+          从最近的兴趣出发，发现 arXiv 新论文和热门研究方向。
         </p>
       </header>
-      <Workspace>{(rows) => <Explorer rows={rows} />}</Workspace>
+      <Card className="flex flex-wrap items-center justify-between gap-5 sm:p-8">
+        <div>
+          <h2 className="text-xl font-semibold">打开你的科研工作台</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">登录后即可查看个性化推荐、追踪研究热点，继续上次的阅读。</p>
+        </div>
+        <Link href="/auth" className={primaryButton}>登录或注册 <span className="ml-4" aria-hidden="true">↗</span></Link>
+      </Card>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[
+          ["/search", "文献检索", "按论文标题或关键词搜索，筛选年份和来源。", "bg-sun", "M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"],
+          ["/reader", "论文精读", "打开 PDF，划词提问、高亮原文并摘录笔记。", "bg-mint", "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"],
+          ["/chat", "科研对话", "结合个人资料追问，查看回答所引用的证据。", "bg-aqua", "M3 4h18v13H9l-6 4zM7 9h10M7 13h6"],
+        ].map(([href, title, text, color, path]) => (
+          <Link key={href} href={href} className="surface p-6 transition hover:bg-white/85">
+            <div className="flex items-center justify-between">
+              <span className={`grid size-11 place-items-center rounded-full ${color}`}>
+                <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round"><path d={path}/></svg>
+              </span>
+              <span aria-hidden="true" className="text-xl">↗</span>
+            </div>
+            <h3 className="mt-5 font-semibold">{title}</h3>
+            <p className="mt-2 text-sm leading-6 text-slate-500">{text}</p>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
 
-function Explorer({ rows }: { rows: Entry[] }) {
-  const [query, setQuery] = useState("");
-  const [days, setDays] = useState(() => new URLSearchParams(window.location.search).get("days") || "90");
-  const [result, setResult] = useState<{ q: string; days: string; data: Radar }>();
-  const [sort, setSort] = useState("volume");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+function Explorer({ rows, update }: { rows: Entry[]; update: (item: Entry) => void }) {
   const key = "learnflow.interests." + storage.getUserId();
-  const [interests, setInterests] = useState<string[]>(() => {
+  const [interests] = useState<string[]>(() => {
     try {
       const data: unknown = JSON.parse(localStorage.getItem(key) || "[]");
       return Array.isArray(data) ? data.filter((q) => typeof q === "string") : [];
@@ -66,167 +81,13 @@ function Explorer({ rows }: { rows: Entry[] }) {
       return [];
     }
   });
-  function follow(q: string) {
-    const next = interests.includes(q) ? interests.filter((i) => i !== q) : [q, ...interests].slice(0, 12);
-    setInterests(next);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      setError("此浏览器不允许持久保存关注方向。");
-    }
-  }
-  async function run(q: string, period = days) {
-    q = q.trim();
-    if (!q || busy) return;
-    window.history.replaceState(null, "", "/?" + new URLSearchParams({ q, days: period }));
-    setQuery(q);
-    setBusy(true);
-    setError("");
-    setResult(undefined);
-    try {
-      setResult({ q, days: period, data: await research.trends(q, period) });
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const q = params.get("q");
-    // A link from the paper search explicitly requests a new comparison.
-    if (q) {
-      const timer = window.setTimeout(() => void run(q), 0);
-      return () => window.clearTimeout(timer);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   return (
     <>
-      <Card className="space-y-4">
-        <form
-          className="flex flex-wrap gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(query);
-          }}
-        >
-          <input
-            className="field w-full flex-auto sm:w-56"
-            maxLength={200}
-            required
-            aria-label="研究方向"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="研究关键词，英文检索通常覆盖更广"
-          />
-          <Period days={days} setDays={setDays} />
-          <button className={primaryButton} disabled={busy || !query.trim()}>
-            {busy ? "正在比较…" : "分析趋势"}
-          </button>
-        </form>
-        <Examples choose={(q) => void run(q)} />
-        {interests.length > 0 && (
-          <p className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-            本机关注
-            {interests.map((q) => (
-              <button className="research-link break-all" key={q} onClick={() => void run(q)}>
-                {q}
-              </button>
-            ))}
-          </p>
-        )}
-      </Card>
-      {error && <ErrorBanner message={error} />}
-      {busy && (
-        <Card className="animate-pulse py-12 text-center text-slate-500">
-          正在查询两个时间段的 OpenAlex 记录…
-        </Card>
-      )}
-      {result && (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="break-all text-xl font-semibold">{result.q}</h2>
-            <div className="flex items-center gap-4">
-              <button className="research-link" onClick={() => follow(result.q)}>
-                {interests.includes(result.q) ? "取消关注" : "＋ 关注方向"}
-              </button>
-              <select
-                aria-label="主题排序"
-                className="field"
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-              >
-                <option value="volume">按发文量</option>
-                <option value="growth">按增幅</option>
-              </select>
-            </div>
-          </div>
-          <div className="my-5 flex flex-wrap gap-x-8 gap-y-3 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">
-            <p>
-              <span className="mr-2 inline-block size-2 rounded-full bg-blue-600" />
-              本期 {result.data.start} 至 {result.data.end}
-              <b className="ml-3 text-base text-slate-900">{result.data.current} 篇</b>
-            </p>
-            <p>
-              <span className="mr-2 inline-block size-2 rounded-full bg-slate-300" />
-              上期 {result.data.previous_start} 至 {result.data.previous_end}
-              <b className="ml-3 text-base">{result.data.previous} 篇</b>
-            </p>
-          </div>
-          {!result.data.topics.length && (
-            <p className="py-6 text-sm text-slate-600">
-              未找到可分组的论文。请尝试英文同义词或扩大时间范围。
-            </p>
-          )}
-          {[...result.data.topics]
-            .sort((a, b) =>
-              sort === "growth" ? (b.growth ?? -Infinity) - (a.growth ?? -Infinity) : b.current - a.current,
-            )
-            .slice(0, 12)
-            .map((t) => {
-              const max = Math.max(...result.data.topics.flatMap((i) => [i.current, i.previous ?? 0]), 1);
-              return (
-                <Link
-                  key={t.id}
-                  className="grid grid-cols-1 items-center gap-3 border-b border-slate-100 py-4 text-sm hover:bg-blue-50/50 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_80px_70px]"
-                  href={
-                    "/search?" +
-                    new URLSearchParams({ q: result.q, days: result.days, topic: t.id, name: t.name })
-                  }
-                >
-                  <strong className="break-words font-medium">{t.name}</strong>
-                  <div className="space-y-1 tabular-nums">
-                    {[t.current, t.previous].map((n, i) => (
-                      <div key={i} className="flex items-center gap-2 text-xs">
-                        <div className="flex-1">
-                          <div
-                            style={{ width: ((n ?? 0) / max) * 100 + "%" }}
-                            className={`h-2 rounded-r ${i ? "bg-slate-300" : "bg-blue-600"}`}
-                          />
-                        </div>
-                        <span className="w-12 text-right">{n ?? "—"}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <span className={t.growth && t.growth > 0 ? "text-emerald-700" : "text-slate-500"}>
-                    {t.growth === null ? "—" : (t.growth > 0 ? "+" : "") + t.growth + "%"}
-                  </span>
-                  <span className="research-link">看论文 →</span>
-                </Link>
-              );
-            })}
-          <p className="mt-4 text-xs leading-5 text-slate-500">
-            OpenAlex · 题名与摘要检索，统计未撤稿的文章和会议论文，按主主题分组。截至昨日 UTC，缓存 6
-            小时。取本期发文量前 100 个主题参与排序，展示前 12 个。任一期少于 5
-            篇或上期数据缺失时不显示增幅。收录存在延迟，发文量不代表研究质量。
-          </p>
-        </Card>
-      )}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <Discovery update={update} legacy={interests} />
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold">继续阅读</h2>
+            <h2 className="flex items-center gap-3 font-semibold"><span className="size-3 rounded-full bg-mint" />继续阅读</h2>
             <Link href="/library" className="research-link">
               个人知识库 →
             </Link>
@@ -255,7 +116,7 @@ function Explorer({ rows }: { rows: Entry[] }) {
           )}
         </Card>
         <Card>
-          <h2 className="font-semibold">从文献到研究问题</h2>
+          <h2 className="flex items-center gap-3 font-semibold"><span className="size-3 rounded-full bg-sun" />从文献到研究问题</h2>
           <p className="my-3 text-sm leading-6 text-slate-500">
             选取知识库中的文献，比较证据、梳理分歧，记录下一步要验证的问题。
           </p>

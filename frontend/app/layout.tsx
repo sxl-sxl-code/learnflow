@@ -14,8 +14,8 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
     <html lang="zh-CN">
       <body>
         <Nav />
-        <main className="min-h-screen px-4 py-8 sm:px-8 md:ml-64 md:px-10 md:py-10">
-          <div className="mx-auto max-w-6xl">{children}</div>
+        <main className="workspace-shell pb-12 pt-6 sm:pt-9">
+          <div className="min-w-0">{children}</div>
         </main>
       </body>
     </html>

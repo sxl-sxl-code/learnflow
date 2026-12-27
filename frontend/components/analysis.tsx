@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnswerContent } from "./answer-content";
 import { ErrorBanner, primaryButton, secondaryButton } from "./ui";
-import { research, errorText, locationLabel, type Passage, type Analysis } from "@/lib/research";
+import { research, errorText, locationLabel, type Passage, type Analysis, type PdfAction } from "@/lib/research";
 
 const actions = {
   skim: "速读",
@@ -18,16 +18,29 @@ export function AnalysisPanel({
   ids,
   mode,
   focus,
+  quote,
   jump,
   append,
 }: {
   ids: string[];
   mode: "ideas" | "review" | "reader" | "library";
   focus?: string;
+  quote?: PdfAction;
   jump?: (p: Passage) => void;
   append?: (value: string) => void;
 }) {
-  const [question, setQuestion] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const [question, setQuestion] = useState(quote?.action === "translate" ? "请逐句翻译选中的原文为中文，保留术语、公式和数字。" :
+    quote?.action === "explain" ? "请用通俗的中文解释选中内容的含义和关键术语。" : "");
+  useEffect(() => {
+    if (!quote) return;
+    const timer = window.setTimeout(() => {
+      if (quote.action === "ask") form.current?.querySelector("textarea")?.focus();
+      else form.current?.requestSubmit();
+      if (window.innerWidth < 1024) form.current?.parentElement?.scrollIntoView({ block: "start" });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [quote]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [report, setReport] = useState<Analysis>();
@@ -41,7 +54,7 @@ export function AnalysisPanel({
     setCopied(false);
     setOpened(undefined);
     try {
-      setReport(await research.analyze(ids, task, question, focus));
+      setReport(await research.analyze(ids, task, question, focus, quote && { page: quote.page, text: quote.text }));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -69,7 +82,11 @@ export function AnalysisPanel({
   }
   return (
     <div className="min-w-0 space-y-4">
-      {mode === "reader" && (
+      {quote && <blockquote className="rounded-r-lg border-l-4 border-blue-500 bg-blue-50 p-3 text-sm">
+        <div className="mb-1 text-xs font-semibold text-blue-700">PDF 选文 · 第 {quote.page} 页</div>
+        <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words">{quote.text}</p>
+      </blockquote>}
+      {mode === "reader" && !quote && (
         <div className="flex flex-wrap gap-2">
           {(["skim", "read", "critique"] as const).map((k) => (
             <button key={k} disabled={!!busy} className={secondaryButton} onClick={() => void run(k)}>
@@ -78,7 +95,7 @@ export function AnalysisPanel({
           ))}
         </div>
       )}
-      <form
+      <form ref={form}
         onSubmit={(e) => {
           e.preventDefault();
           void run(draft ? mode : "question");
@@ -124,7 +141,7 @@ export function AnalysisPanel({
           ))}
           {selected && <Source passage={selected} jump={jump} />}
           {!report.paragraphs.length &&
-            report.evidence.map((p) => <Source key={p.id} passage={p} jump={jump} />)}
+            report.evidence.map((p, index) => <Source key={p.id + "-" + index} passage={p} jump={jump} />)}
           {report.paragraphs.length > 0 && (
             <>
               <div className="space-y-2 border-t border-slate-100 pt-3">

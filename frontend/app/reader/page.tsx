@@ -7,6 +7,7 @@ import { Workspace } from "@/components/research";
 import { Upload } from "@/components/pdf-upload";
 import { FullText } from "@/components/full-text";
 import { Publication, ScholarLink } from "@/components/publication";
+import { PdfReader } from "@/components/pdf-reader";
 import { AnalysisPanel } from "@/components/analysis";
 import { Card, ErrorBanner, primaryButton, secondaryButton } from "@/components/ui";
 import {
@@ -17,6 +18,7 @@ import {
   locationLabel,
   type Entry,
   type Notes,
+  type PdfAction,
   type Passage,
 } from "@/lib/research";
 
@@ -69,7 +71,28 @@ function Desk({
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState<string>();
   const [active, setActive] = useState(initial);
-  const [page, setPage] = useState<number>();
+  const [quote, setQuote] = useState<PdfAction>();
+  const [wide, setWide] = useState(false);
+  const [page, setPage] = useState<number | undefined>(initial ? undefined : 1);
+  useEffect(() => {
+    if (!wide) return;
+    function escape(e: KeyboardEvent) { if (e.key === "Escape") setWide(false); }
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", escape);
+    return () => { document.body.style.overflow = overflow; window.removeEventListener("keydown", escape); };
+  }, [wide]);
+  function append(text: string) {
+    const next = [notes, text].filter(Boolean).join("\n\n");
+    if (next.length > 30000) {
+      setError("加入摘录后会超过 30000 字，请先整理笔记。");
+      return;
+    }
+    setError("");
+    setNotes(next);
+    setSavedText("摘录已添加，请保存笔记。");
+    document.getElementById("notes")?.focus();
+  }
   const target = rows.find((r) => r.id === pdf) ?? item;
   function jump(p: Passage) {
     setActive(p.id);
@@ -78,7 +101,8 @@ function Desk({
   }
   function choose(id: string) {
     setPdf(id);
-    setPage(undefined);
+    setPage(1);
+    setQuote(undefined);
     setActive(null);
     setFocus(undefined);
     setSavedText("");
@@ -117,7 +141,7 @@ function Desk({
           {paper && (paper.pdf || paper.doi || paper.landing || target.source_type === "pdf") && (
             <a
               className="research-link"
-              href={"https://openalex.org/" + paper.id}
+              href={paper.provider === "arxiv" && paper.landing?.startsWith("https://arxiv.org/abs/") ? paper.landing : paper.provider === "crossref" && paper.doi?.startsWith("https://doi.org/") ? paper.doi : "https://openalex.org/" + paper.id}
               target="_blank"
               rel="noreferrer"
             >
@@ -165,28 +189,35 @@ function Desk({
           {savedText}
         </p>
       )}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <section id="reading-source" className="min-w-0 lg:sticky lg:top-4">
+      <div className={`${target.source_type === "pdf" ? "pdf-desk" : ""} grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(310px,33%)] ${wide ? "fixed inset-0 z-50 overflow-y-auto reader-wide p-3" : ""}`}>
+        <section id="reading-source" className={target.source_type === "pdf" ? "min-w-0" : "min-w-0 lg:sticky lg:top-4"}>
           <Document
             key={target.id}
             item={target}
+            update={update}
+            wide={wide}
+            expand={() => setWide(!wide)}
+            ask={(value) => { setFocus(undefined); setQuote(value); }}
+            append={append}
             active={active}
             page={page}
             setPage={setPage}
             focus={focus}
             select={(p) => {
+              setQuote(undefined);
               setFocus(p);
               setActive(p || null);
             }}
           />
         </section>
-        <div className="min-w-0 space-y-4">
+        <div className="reading-tools min-w-0 space-y-4">
           <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold">阅读助手</h2>
+              <h2 className="flex items-center gap-2 font-semibold"><span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-aqua">✦</span>阅读助手</h2>
+              {quote && <button className="pill" onClick={() => setQuote(undefined)}>取消选文 ×</button>}
               {focus && (
                 <button className="pill" onClick={() => setFocus(undefined)}>
-                  限定所选段落 ×
+                  限定所选内容 ×
                 </button>
               )}
             </div>
@@ -194,16 +225,13 @@ function Desk({
               <p className="text-sm text-slate-500">本条记录缺少摘要，请上传或关联 PDF 后精读。</p>
             ) : (
               <AnalysisPanel
-                key={target.id + (focus ?? "")}
+                key={target.id + (focus ?? "") + (quote?.key ?? "")}
+                quote={quote}
                 ids={[target.id]}
                 mode="reader"
                 focus={focus}
                 jump={jump}
-                append={(text) => {
-                  setNotes((old) => [old, text].filter(Boolean).join("\n\n"));
-                  setSavedText("");
-                  document.getElementById("notes")?.focus();
-                }}
+                append={append}
               />
             )}
           </Card>
@@ -267,8 +295,13 @@ function Document({
   page,
   setPage,
   focus,
-  select,
+  select, update, wide, expand, ask, append,
 }: {
+  update: (row: Entry) => void;
+  wide: boolean;
+  expand: () => void;
+  ask: (quote: PdfAction) => void;
+  append: (text: string) => void;
   item: Entry;
   active: string | null;
   page?: number;
@@ -277,11 +310,13 @@ function Document({
   select: (id?: string) => void;
 }) {
   const [units, setUnits] = useState<Passage[]>([]);
+  const [lastPage, setLastPage] = useState(1);
   const [source, setSource] = useState("");
   const [error, setError] = useState("");
   const [pdfError, setPdfError] = useState("");
   const [find, setFind] = useState("");
-  const filtered = units.filter((p) => p.text.toLowerCase().includes(find.trim().toLowerCase()));
+  const activeId = units.find((p) => active && p.anchors?.includes(active))?.id ?? active;
+  const filtered = units.filter((p) => [p.section, p.text].join(" ").toLowerCase().includes(find.trim().toLowerCase()));
   const pdf = item.source_type === "pdf";
   useEffect(() => {
     let current = true;
@@ -312,37 +347,41 @@ function Document({
     };
   }, [item.id, pdf]);
   useEffect(() => {
-    if (active && (!page || !source))
-      document.getElementById("unit-" + active)?.scrollIntoView({ block: "nearest" });
-  }, [active, page, units, source]);
+    if (activeId && (!page || !source))
+      document.getElementById("unit-" + activeId)?.scrollIntoView({ block: "nearest" });
+  }, [activeId, page, units, source]);
   return (
-    <Card className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <Card className="space-y-3 !p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <h2 className="font-semibold">
-          {page && source ? "PDF 原文 · 第 " + page + " 页" : pdf ? "分段文本" : scope(item)}
+          {page && source ? "PDF 原文 · 第 " + page + " 页" : pdf ? "按小节阅读" : scope(item)}
         </h2>
         {source && (
-          <button className="research-link" onClick={() => setPage(page ? undefined : 1)}>
-            {page ? "查看文本" : "查看 PDF 原文"}
+          <div className="flex gap-3">
+          <button className="research-link" onClick={() => { if (page) setLastPage(page); setPage(page ? undefined : lastPage); }}>
+            {page ? "小节阅读" : "查看 PDF 原文"}
           </button>
+          <button className="research-link" onClick={expand}>{wide ? "退出全屏" : "全屏阅读"}</button>
+          </div>
         )}
       </div>
       {error && <ErrorBanner message={error} />}
       {pdfError && <p className="text-sm text-amber-700">{pdfError}</p>}
       {page && source ? (
-        <>
-          <iframe
-            title="论文原文"
-            key={page}
-            className="h-[68vh] w-full"
-            src={source + "#page=" + page + "&view=FitH"}
-          />
-          <a target="_blank" rel="noreferrer" className="research-link" href={source + "#page=" + page}>
-            新窗口查看 PDF ↗
-          </a>
-        </>
+        <PdfReader item={item} source={source} units={units} page={page} setPage={setPage}
+          ask={ask} append={append} update={update} />
       ) : (
         <>
+          {pdf && units.some((p) => p.section) && (
+            <select className="field w-full" aria-label="跳转到小节" value="" onChange={(e) => {
+              const id = e.target.value;
+              setFind("");
+              requestAnimationFrame(() => document.getElementById("unit-" + id)?.scrollIntoView({block: "start"}));
+            }}>
+              <option disabled value="">跳转到小节…</option>
+              {units.map((p) => <option key={p.id} value={p.id}>{p.section || locationLabel(p)}</option>)}
+            </select>
+          )}
           {pdf && (
             <input
               type="search"
@@ -353,13 +392,13 @@ function Document({
               onChange={(e) => setFind(e.target.value)}
             />
           )}
-          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+          <div className="reading-sections max-h-[65vh] space-y-4 overflow-y-auto pr-1">
             {find && filtered.length === 0 && <p className="text-sm text-slate-500">未找到该关键词。</p>}
             {filtered.map((p) => (
               <article
                 id={"unit-" + p.id}
                 key={p.id}
-                className={`space-y-2 rounded-xl p-3 ${active === p.id ? "bg-amber-50" : "bg-slate-50"}`}
+                className={`space-y-2 rounded-xl p-3 ${activeId === p.id ? "bg-amber-50" : "bg-slate-50"}`}
               >
                 {pdf && (
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -370,12 +409,12 @@ function Document({
                     ) : (
                       locationLabel(p)
                     )}
-                    {p.section}
                     <button className="pill" onClick={() => select(focus === p.id ? undefined : p.id)}>
-                      {focus === p.id ? "取消选择" : "选段提问"}
+                      {focus === p.id ? "取消选择" : p.section ? "选节提问" : "选段提问"}
                     </button>
                   </div>
                 )}
+                {pdf && p.section && <h3 className="font-semibold leading-6">{p.section}</h3>}
                 <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-800">{p.text}</p>
               </article>
             ))}

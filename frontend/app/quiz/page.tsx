@@ -130,7 +130,7 @@ export default function QuizPage() {
           <p className="text-sm text-slate-500">当前 Session</p>
           <h2 className="mt-2 text-xl font-semibold">{session.concepts.map((item) => item.name).join(" · ")}</h2>
           <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-500">将根据本次内容、当前 Mastery 和 Concept 重要性生成 3 道题。</p>
-          <button onClick={generate} disabled={busy} className={`${primaryButton} mt-6`}>{busy ? "DeepSeek 正在出题…" : "生成 Quiz"}</button>
+          <button onClick={generate} disabled={busy} className={`${primaryButton} mt-6`}>{busy ? "AI 正在出题…" : "生成 Quiz"}</button>
         </Card>
       ) : (
         <form onSubmit={submit} className="space-y-5">
@@ -141,7 +141,7 @@ export default function QuizPage() {
               <textarea value={answers[question.id] ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} rows={5} required placeholder="用自己的话回答…" className="mt-5 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 outline-none transition focus:border-blue-500" />
             </Card>
           ))}
-          <button type="submit" disabled={busy || !complete} className={primaryButton}>{busy ? "DeepSeek 正在评估…" : "提交全部答案"}</button>
+          <button type="submit" disabled={busy || !complete} className={primaryButton}>{busy ? "AI 正在评估…" : "提交全部答案"}</button>
         </form>
       )}
     </div>

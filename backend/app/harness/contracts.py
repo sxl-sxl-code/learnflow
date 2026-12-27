@@ -13,7 +13,17 @@ class FunctionCall(StrictModel):
     arguments: str = Field(max_length=8000)
 
 
+class GoogleToolMetadata(StrictModel):
+    thought_signature: str = Field(max_length=65536)
+
+
+class ToolExtensions(StrictModel):
+    google: GoogleToolMetadata
+
+
 class ToolCall(StrictModel):
+    # Required by Gemini when replaying a function call in the next turn.
+    extra_content: ToolExtensions | None = None
     id: str = Field(min_length=1, max_length=120)
     type: Literal['function'] = 'function'
     function: FunctionCall

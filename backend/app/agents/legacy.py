@@ -56,7 +56,7 @@ class Execution:
         self.latest = {}
         self.replayed = False
         self.log = ExecutionLog(settings, run_id=row.id, trace_id=row.trace_id,
-                                model=settings.deepseek_model, role='agent', prompt_version=PROMPT_VERSION)
+                                model=settings.llm_model, role='agent', prompt_version=PROMPT_VERSION)
 
     def save(self, *, status=None, **changes):
         meter = {**self.row.telemetry, **changes}
@@ -75,7 +75,7 @@ class Execution:
         # Only allowlisted metadata. No raw args, prompts, results or exception messages.
         events = self.row.telemetry.get('events', [])
         event = dict(node=node, status=status, latency_ms=round((time.monotonic()-started)*1000, 3),
-                     model=self.settings.deepseek_model, prompt_version=PROMPT_VERSION, **fields)
+                     model=self.settings.llm_model, prompt_version=PROMPT_VERSION, **fields)
         self.save(events=[*events, event][-200:])
 
     def finish_llm_call(self, event, usage):
@@ -246,7 +246,7 @@ async def run_agent(db, user_id, task, resource_ids, provider, settings, *, requ
         .order_by(ResourceConcept.resource_id, ResourceConcept.concept_id))]
     config = {k: v for k, v in settings.model_dump().items() if k.startswith('agent_') and not k.startswith('agent_log_') and k != 'agent_runtime_backend'}
     fingerprint = digest(dict(user_id=user_id, task=task, resources=context.resource_ids, config=config,
-                              model=settings.deepseek_model, base_url=settings.deepseek_base_url,
+                              model=settings.llm_model, base_url=settings.llm_base_url,
                               tools=sorted(dispatcher.allowed), prompt=PROMPT_VERSION, prompt_sha256=digest(effective_prompt),
                               parent=parent_run_id, strategy=strategy, identity_bindings=identity_bindings))
     key = digest(request_id or str(uuid.uuid4()))

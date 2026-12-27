@@ -86,7 +86,7 @@ class QuizExecution:
                 "trace_id": state["trace_id"], "request_id": state["request_id"], "thread_id": state["thread_id"],
                 "node_name": name, "node_status": "error" if error else result.get("status", "ok"),
                 "started_at": stamp, "ended_at": datetime.now(timezone.utc).isoformat(), "latency_ms": round(latency, 3),
-                "model": self.settings.deepseek_model, "prompt_version": PROMPT_VERSION,
+                "model": self.settings.llm_model, "prompt_version": PROMPT_VERSION,
                 "input_tokens": self.meter["input_tokens"] - before[0], "output_tokens": self.meter["output_tokens"] - before[1],
                 "llm_requests": self.meter["llm_requests"] - before[2], "usage_missing": self.meter["usage_missing"],
                 "error_type": error or result.get("error_code"), "retry_count": state.get("retry_count", 0),

@@ -61,3 +61,5 @@ dist
 **/*.tar*
 .idea
 .vscode
+
+!configs/translation/*/README.md

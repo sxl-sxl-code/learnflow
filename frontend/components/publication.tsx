@@ -16,7 +16,7 @@ export function ScholarLink({ title }: { title: string }) {
 }
 
 export function Publication({ paper }: { paper: Paper }) {
-  const kind =
+  const kind = paper.provider === "arxiv" ? "预印本" :
     paper.source_type === "journal"
       ? "期刊"
       : paper.source_type === "conference"

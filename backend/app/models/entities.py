@@ -306,3 +306,9 @@ class AgentRun(Base, TimestampMixin):
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lease_token: Mapped[str | None] = mapped_column(String(36))
     telemetry: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class DiscoveryProfile(Base):
+    __tablename__ = "discovery_profiles"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    preferences: Mapped[dict] = mapped_column(JSON, default=dict)
