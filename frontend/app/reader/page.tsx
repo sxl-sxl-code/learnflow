@@ -1,4 +1,6 @@
 "use client";
+import { api } from "@/lib/api";
+import { MathText } from "@/components/math-text";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -134,7 +136,7 @@ function Desk({
       </Link>
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-          <span className="pill">论文精读 · {scope(target)}</span>
+          <span className="pill">{scope(target)}</span>
           {paper?.date}
           {paper && <Publication paper={paper} />}
           <ScholarLink title={item.title} />
@@ -150,7 +152,7 @@ function Desk({
           )}
           {paper && target.source_type === "pdf" && <FullText paper={paper} />}
         </div>
-        <h1 className="break-words text-2xl font-semibold leading-snug">{item.title}</h1>
+        <h1 className="break-words text-2xl font-semibold leading-snug"><MathText text={item.title} /></h1>
         {paper && <p className="text-sm text-slate-500">{paper.authors.join(" · ")}</p>}
       </header>
       {paper && target.source_type !== "pdf" && <FullText paper={paper} prominent />}
@@ -162,7 +164,7 @@ function Desk({
             value={pdf}
             onChange={(e) => choose(e.target.value)}
           >
-            <option value="">仅查看题录或摘要，可在此关联已上传的 PDF</option>
+            <option value="">选择已上传的 PDF</option>
             {rows
               .filter((r) => r.source_type === "pdf" && r.ingestion_status === "completed")
               .map((r) => (
@@ -172,13 +174,16 @@ function Desk({
               ))}
           </select>
           <button className={secondaryButton} disabled={busy} onClick={() => void save()}>
-            保存关联
+            {!pdf && saved?.attached_pdf ? "解除关联" : "关联 PDF"}
           </button>
-          <Upload
-            onReady={(r) => {
+          <Upload paperId={item.id}
+            onReady={async (r) => {
+              const refreshed: Entry = await api.resource(item.id);
               update(r);
+              update(refreshed);
+              if (refreshed.metadata.reading?.attached_pdf !== r.id) throw new Error("请重新关联 PDF。");
               choose(r.id);
-              void save(r.id);
+              setSavedText("已关联 PDF");
             }}
           />
         </div>
@@ -270,7 +275,7 @@ function Desk({
               id="notes"
               rows={7}
               maxLength={30000}
-              placeholder="记录关键证据、你的疑问与下一步想法…"
+              placeholder="写下笔记…"
               value={notes}
               onChange={(e) => {
                 setNotes(e.target.value);
@@ -415,7 +420,7 @@ function Document({
                   </div>
                 )}
                 {pdf && p.section && <h3 className="font-semibold leading-6">{p.section}</h3>}
-                <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-800">{p.text}</p>
+                <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-800"><MathText text={p.text} /></p>
               </article>
             ))}
           </div>

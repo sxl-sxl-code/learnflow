@@ -378,3 +378,46 @@ def test_audit_is_read_only_and_min_reliability_filter_is_optional():
             assert build_concept_graph(db, owner.id)['edges']
             assert not build_concept_graph(db, owner.id, min_reliability=.5)['edges']
     asyncio.run(run())
+
+
+def test_reader_upload_attaches_without_browser_callback(monkeypatch):
+    import pymupdf
+    from fastapi import BackgroundTasks, HTTPException
+    from fastapi import UploadFile
+    from io import BytesIO
+    from app.api.router import post_pdf_resource
+    from app.services.pdf_ingestion import ingest_pdf_resource
+
+    monkeypatch.setattr("app.api.router.get_object_storage", lambda: SimpleNamespace(put=lambda *args: None))
+    monkeypatch.setattr("app.api.router._schedule_ingestion", lambda *args: None)
+
+    async def run():
+        with isolated_db() as db:
+            owner, _, _ = seed(db)
+            paper = Resource(user_id=owner.id, title="Full title", source_type="paper", content_hash="paper",
+                             resource_metadata={"reading": {"notes": "keep", "tags": ["test"], "status": "reading"}})
+            other = User()
+            db.add_all([paper, other])
+            db.commit()
+            with pymupdf.open() as document:
+                document.new_page().insert_text((50, 50), "BFS and DFS are graph searches.")
+                raw = document.tobytes()
+
+            async def upload(user):
+                return await post_pdf_resource(BackgroundTasks(), UploadFile(BytesIO(raw), filename="graph.pdf"),
+                    None, "test", "filename", "", paper.id, db, user)
+
+            with pytest.raises(HTTPException) as error:
+                await upload(other)
+            assert error.value.status_code == 404
+            pdf = await upload(owner)
+            assert paper.resource_metadata["pending_pdf"] == pdf.id
+            await ingest_pdf_resource(db, pdf, raw, Disabled(), HashingEmbeddingProvider())
+            db.refresh(paper)
+            assert "pending_pdf" not in paper.resource_metadata
+            assert paper.resource_metadata["reading"] == {
+                "notes": "keep", "tags": ["test"], "status": "reading", "attached_pdf": pdf.id}
+            assert (await upload(owner)).id == pdf.id
+            assert db.scalar(select(func.count(Resource.id)).where(Resource.source_type == "pdf",
+                             Resource.content_hash == hashlib.sha256(raw).hexdigest())) == 1
+    asyncio.run(run())

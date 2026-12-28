@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.models.entities import DiscoveryProfile
 from app.models import ContentUnit, Resource, User
 from app.retrieval.embedding import embedding_space, get_embedding_provider
 from app.schemas.api import ResourceView
@@ -17,6 +18,9 @@ from app.services import arxiv, scholar, crossref, discovery
 from app.services.concept_normalization import lock_owner
 from app.services.research_reading import analyze, chinese_abstract, reading_sections
 from app.services.pdf_selection import Selection, selection_evidence
+from app.models.entities import ResearchSkill
+from app.services.research_skill import MAX_INSTRUCTIONS, install, describe, personal_settings
+from app.services.relations import detach_unit_evidence
 from app.storage import get_object_storage
 
 router = APIRouter(prefix="/research", tags=["research"], dependencies=[Depends(get_current_user)])
@@ -71,7 +75,11 @@ async def library(db: Session = Depends(get_db), user: User = Depends(get_curren
     ).all()
 
 
-class WorkRef(BaseModel):
+class Destination(BaseModel):
+    folder: str = Field(default="", max_length=60)
+
+
+class WorkRef(Destination):
     work_id: str = Field(pattern=rf"({crossref.WORK_ID_PATTERN})|(^AX:{arxiv.IDENTIFIER}$)")
 
 
@@ -80,8 +88,81 @@ async def abstract_zh(payload: WorkRef, db: Session = Depends(get_db), user: Use
     return {"introduction": await chinese_abstract(payload.work_id, db, user.id)}
 
 
+def folders(db, uid):
+    row = db.get(DiscoveryProfile, uid)
+    return row.preferences.get("folders", []) if row else []
+
+
+@router.get("/folders")
+async def list_folders(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return folders(db, user.id)
+
+
+@router.post("/folders")
+async def create_folder(payload: Destination, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    lock_owner(db, user.id)
+    names = folders(db, user.id)
+    name = payload.folder.strip()
+    if not name or name in ("未分类", "全部文件夹") or name in names:
+        raise HTTPException(422, "文件夹名称无效或已存在。")
+    row = db.get(DiscoveryProfile, user.id)
+    names = [*names, name]
+    db.merge(DiscoveryProfile(user_id=user.id, preferences={**(row.preferences if row else {}), "folders": names}))
+    db.commit()
+    return names
+
+
+@router.post("/library/{rid}/move", response_model=ResourceView)
+async def move(rid: str, payload: Destination, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    lock_owner(db, user.id)
+    resource = owned(db, user.id, rid)
+    db.refresh(resource, with_for_update=True)
+    if resource.ingestion_status == "processing":
+        raise HTTPException(409, "请等待解析完成。")
+    if payload.folder and payload.folder not in folders(db, user.id):
+        raise HTTPException(422, "文件夹不存在。")
+    resource.resource_metadata = {**resource.resource_metadata, "folder": payload.folder}
+    db.commit()
+    return resource
+
+
+@router.delete("/library/{rid}")
+async def remove_paper(rid: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    lock_owner(db, user.id)
+    resource = owned(db, user.id, rid)
+    db.refresh(resource, with_for_update=True)
+    if resource.ingestion_status == "processing":
+        raise HTTPException(409, "请等待解析完成。")
+    if resource.source_type == "pdf":
+        units = select(ContentUnit.id).where(ContentUnit.resource_id == rid)
+        detach_unit_evidence(db, user.id, units)
+        papers = db.scalars(select(Resource).where(Resource.user_id == user.id,
+                            Resource.source_type == "paper").with_for_update())
+        for paper in papers:
+            meta = paper.resource_metadata
+            notes = meta.get("reading") or {}
+            if meta.get("pending_pdf") == rid:
+                meta = {k: v for k, v in meta.items() if k != "pending_pdf"}
+                paper.resource_metadata = meta
+            if notes.get("attached_pdf") == rid:
+                paper.resource_metadata = {**meta, "reading": {**notes, "attached_pdf": None}}
+    key = resource.resource_metadata.get("object_key")
+    db.delete(resource)
+    db.flush()
+    if key and key == f"users/{user.id}/resources/{rid}/source.pdf":
+        try:
+            await asyncio.to_thread(get_object_storage().delete, key)
+        except Exception:
+            db.rollback()
+            raise HTTPException(503, "PDF 删除失败，请重试。") from None
+    db.commit()
+    return {"id": rid}
+
+
 @router.post("/library", response_model=ResourceView)
 async def bookmark(payload: WorkRef, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if payload.folder and payload.folder not in folders(db, user.id):
+        raise HTTPException(422, "文件夹不存在。")
     paper = await scholar.get_paper(payload.work_id)
     source = paper["doi"] if paper.get("provider") == "crossref" else "https://openalex.org/" + paper["id"]
     if paper.get("provider") == "arxiv":
@@ -99,6 +180,8 @@ async def bookmark(payload: WorkRef, db: Session = Depends(get_db), user: User =
     if existing:
         if existing.source_type != "paper":
             raise HTTPException(409, "该链接已作为网页资料导入。")
+        if payload.folder:
+            return await move(existing.id, payload, db, user)
         return existing
     resource = Resource(
         user_id=user.id,
@@ -107,7 +190,7 @@ async def bookmark(payload: WorkRef, db: Session = Depends(get_db), user: User =
         canonical_url=url,
         source_url=source,
         content_hash=hashlib.sha256(text.encode()).hexdigest(),
-        resource_metadata={"paper": paper},
+        resource_metadata={"paper": paper, "folder": payload.folder},
     )
     db.add(resource)
     db.flush()
@@ -139,6 +222,7 @@ class Notes(BaseModel):
 async def annotate(
     rid: str, payload: Notes, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ):
+    lock_owner(db, user.id)
     resource = owned(db, user.id, rid)
     if payload.attached_pdf:
         pdf = owned(db, user.id, payload.attached_pdf)
@@ -146,7 +230,10 @@ async def annotate(
             raise HTTPException(422, "请选择已完成解析的 PDF。")
     payload.tags = list(dict.fromkeys(t.strip()[:60] for t in payload.tags if t.strip()))
     db.refresh(resource, with_for_update=True)
-    resource.resource_metadata = {**resource.resource_metadata, "reading": payload.model_dump()}
+    meta = dict(resource.resource_metadata)
+    if payload.attached_pdf != (meta.get("reading") or {}).get("attached_pdf"):
+        meta.pop("pending_pdf", None)
+    resource.resource_metadata = {**meta, "reading": payload.model_dump()}
     db.commit()
     return resource
 
@@ -210,7 +297,40 @@ async def remove_highlight(rid: str, mark_id: str, db: Session = Depends(get_db)
     return resource
 
 
+class SkillLink(BaseModel):
+    url: str = Field(min_length=1, max_length=1024)
+
+
+def owned_skill(db, uid, skill_id):
+    row = db.scalar(select(ResearchSkill).where(ResearchSkill.user_id == uid, ResearchSkill.id == skill_id))
+    if not row:
+        raise HTTPException(404, "找不到已安装的技能。")
+    return row
+
+
+@router.get("/skills")
+async def list_skills(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = db.scalars(select(ResearchSkill).where(ResearchSkill.user_id == user.id)
+                      .order_by(ResearchSkill.updated_at.desc()))
+    return [describe(row) for row in rows]
+
+
+@router.post("/skills")
+async def install_skill(payload: SkillLink, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return await install(db, user.id, payload.url.strip())
+
+
+@router.delete("/skills/{skill_id}")
+async def uninstall_skill(skill_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    lock_owner(db, user.id)
+    db.delete(owned_skill(db, user.id, skill_id))
+    db.commit()
+    return {"id": skill_id}
+
+
 class ReadingTask(BaseModel):
+    skill_id: str | None = None
+    instructions: str = Field(default="", max_length=MAX_INSTRUCTIONS)
     ids: list[str] = Field(min_length=1, max_length=6)
     task: Literal["skim", "read", "critique", "question", "ideas", "review"]
     question: str = Field(default="", max_length=1000)
@@ -233,7 +353,14 @@ async def reading(
         raise HTTPException(422, "所选文献仅有题名，请先补充 PDF 或选择有摘要的论文。")
     if payload.selection and (len(resources) != 1 or payload.focus or payload.task != "question"):
         raise HTTPException(422, "划词问答仅支持单篇 PDF。")
-    return await analyze(db, resources, payload.task, payload.question.strip(), payload.focus, payload.selection)
+    if (payload.instructions or payload.skill_id) and payload.task not in ("ideas", "review"):
+        raise HTTPException(422, "自定义指令仅用于选题和综述。")
+    skill = None
+    if payload.skill_id:
+        skill = owned_skill(db, user.id, payload.skill_id)
+        personal_settings(db, user.id)
+    return await analyze(db, resources, payload.task, payload.question.strip(), payload.focus,
+                         payload.selection, instructions=payload.instructions.strip(), skill=skill)
 
 
 class Preference(BaseModel):
@@ -256,8 +383,8 @@ async def profile(db: Session = Depends(get_db), user: User = Depends(get_curren
 
 
 @router.get("/discovery")
-async def feed(q: str = Query(min_length=1, max_length=200), days: Period = "30",
+async def feed(featured: bool = False, q: str = Query(min_length=1, max_length=200), days: Period = "30",
                db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _, weights, saved = discovery.interests(db, user.id, discovery.profile(db, user.id))
     db.rollback()  # Release the connection while waiting for the two serialized requests.
-    return await discovery.discover(" ".join(q.split()), int(days), weights, saved)
+    return await discovery.discover(" ".join(q.split()), int(days), weights, saved, featured=featured)

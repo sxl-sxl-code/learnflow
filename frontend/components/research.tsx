@@ -1,5 +1,6 @@
 "use client";
 
+import { FolderProvider } from "./folders";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { EmptyState, ErrorBanner, primaryButton } from "@/components/ui";
@@ -11,7 +12,7 @@ export function Workspace({
   guest,
 }: {
   guest?: ReactNode;
-  children: (entries: Entry[], update: (item: Entry) => void) => ReactNode;
+  children: (entries: Entry[], update: (item: Entry) => void, remove: (id: string) => void) => ReactNode;
 }) {
   const [rows, setRows] = useState<Entry[]>();
   const [error, setError] = useState("");
@@ -43,8 +44,7 @@ export function Workspace({
   if (!auth)
     return guest ?? (
       <EmptyState
-        title="打开你的科研工作台"
-        description="登录后检索文献、比较研究趋势，并在个人知识库中精读论文。"
+        title="请先登录"
         action={
           <Link href="/auth" className={primaryButton}>
             登录或注册
@@ -67,7 +67,13 @@ export function Workspace({
         正在读取个人文献…
       </p>
     );
-  return children(rows, (item) => setRows((old) => [item, ...(old ?? []).filter((r) => r.id !== item.id)]));
+  return <FolderProvider>{children(rows,
+    item => setRows(old => [item, ...(old ?? []).filter(r => r.id !== item.id)]),
+    id => setRows(old => old?.filter(r => r.id !== id).map(r => {
+      const reading = r.metadata.reading;
+      return reading?.attached_pdf === id ? {...r, metadata: {...r.metadata, reading: {...reading, attached_pdf: null}}} : r;
+    }))
+  )}</FolderProvider>;
 }
 
 export const examples = [

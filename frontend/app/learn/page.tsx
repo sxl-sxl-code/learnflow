@@ -59,7 +59,7 @@ export default function LearnPage() {
       });
       storage.saveUserId(resource.user_id);
       for (let attempt = 0; attempt < 60 && resource.ingestion_status === "processing"; attempt += 1) {
-        setPdfStatus("正在解析章节、提取 Concept 并建立向量索引…");
+        setPdfStatus("正在解析 PDF 并提取概念…");
         await new Promise((resolve) => window.setTimeout(resolve, 1000));
         resource = await api.resource(resource.id);
       }
@@ -67,11 +67,11 @@ export default function LearnPage() {
         const detail = typeof resource.metadata.error === "string" ? resource.metadata.error : "PDF 处理超时或失败";
         throw new Error(detail);
       }
-      setPdfStatus("正在创建学习 Session…");
+      setPdfStatus("正在保存学习记录…");
       const created = await api.createResourceSession(resource.id, resource.user_id);
       storage.saveSession(created);
       setSession(created);
-      setPdfStatus("PDF 已完成解析，可以开始 Quiz。");
+      setPdfStatus("PDF 已导入。");
     } catch (err) {
       setError(err instanceof Error ? err.message : "PDF 上传失败");
       setPdfStatus("");
@@ -83,7 +83,7 @@ export default function LearnPage() {
   async function finishUrlResource(initial: Resource) {
     let resource = initial;
     for (let attempt = 0; attempt < 90 && resource.ingestion_status === "processing"; attempt += 1) {
-      setUrlStatus(`正在抓取内容、解析结构并建立向量索引…（已尝试 ${resource.ingestion_attempts} 次）`);
+      setUrlStatus(`正在导入链接…（已尝试 ${resource.ingestion_attempts} 次）`);
       await new Promise((resolve) => window.setTimeout(resolve, 1000));
       resource = await api.resource(resource.id);
     }
@@ -91,12 +91,12 @@ export default function LearnPage() {
       setFailedUrlResource(resource);
       throw new Error(resource.last_ingestion_error ?? "网页处理超时或失败");
     }
-    setUrlStatus("正在记录今日学习…");
+    setUrlStatus("正在保存学习记录…");
     const created = await api.createResourceSession(resource.id, resource.user_id);
     storage.saveSession(created);
     setSession(created);
     setFailedUrlResource(null);
-    setUrlStatus(`${resource.source_type === "github" ? "GitHub Repository" : "网页"}已入库，可以开始 grounded Quiz。`);
+    setUrlStatus(`${resource.source_type === "github" ? "GitHub 仓库" : "网页"}已导入。`);
   }
 
   async function submitUrl(event: FormEvent) {
@@ -104,7 +104,7 @@ export default function LearnPage() {
     setSubmitting(true);
     setError("");
     setFailedUrlResource(null);
-    setUrlStatus("正在提交 URL…");
+    setUrlStatus("正在提交链接…");
     try {
       const resource = await api.ingestUrl({
         user_id: storage.getUserId() ?? undefined,
@@ -115,7 +115,7 @@ export default function LearnPage() {
       storage.saveUserId(resource.user_id);
       await finishUrlResource(resource);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "网页 URL 入库失败");
+      setError(err instanceof Error ? err.message : "链接导入失败");
     } finally {
       setSubmitting(false);
     }
@@ -125,12 +125,12 @@ export default function LearnPage() {
     if (!failedUrlResource) return;
     setSubmitting(true);
     setError("");
-    setUrlStatus("正在重试网页入库…");
+    setUrlStatus("正在重新导入…");
     try {
       const resource = await api.retryResource(failedUrlResource.id, failedUrlResource.user_id);
       await finishUrlResource(resource);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "网页重试失败");
+      setError(err instanceof Error ? err.message : "重新导入失败");
     } finally {
       setSubmitting(false);
     }
@@ -138,61 +138,58 @@ export default function LearnPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader eyebrow="Learn" title="记录今日学习" description="粘贴学习文章 URL，或输入笔记、上传 PDF；所有来源都会进入同一套 grounded RAG 与学习闭环。" />
+      <PageHeader title="资料导入" />
       {error && <ErrorBanner message={error} />}
       <div className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
         <Card>
           <form onSubmit={submit} className="space-y-5">
             <label className="block">
-              <span className="text-sm font-medium text-slate-700">标题</span>
+              <span className="text-sm font-medium text-slate-700">笔记标题</span>
               <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={300} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500" />
             </label>
             <label className="block">
               <span className="text-sm font-medium text-slate-700">输入格式</span>
               <select value={sourceType} onChange={(event) => setSourceType(event.target.value as "text" | "markdown")} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
                 <option value="markdown">Markdown</option>
-                <option value="text">Text</option>
+                <option value="text">纯文本</option>
               </select>
             </label>
             <label className="block">
               <span className="text-sm font-medium text-slate-700">学习内容</span>
-              <textarea value={content} onChange={(event) => setContent(event.target.value)} required minLength={5} rows={12} placeholder="今天学习了什么？尽量补充定义、原理或例子。" className="mt-2 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 outline-none transition focus:border-blue-500" />
+              <textarea value={content} onChange={(event) => setContent(event.target.value)} required minLength={5} rows={12} placeholder="输入学习笔记（至少 5 个字符）" className="mt-2 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 outline-none transition focus:border-blue-500" />
             </label>
             <div className="flex flex-wrap gap-3">
-              <button type="submit" disabled={submitting || content.trim().length < 5} className={primaryButton}>{submitting ? "正在提取 Concept…" : "保存并提取 Concept"}</button>
+              <button type="submit" disabled={submitting || content.trim().length < 5} className={primaryButton}>{submitting ? "正在提取概念…" : "保存并提取概念"}</button>
               <button type="button" onClick={() => setContent(example)} className={secondaryButton}>填入示例</button>
             </div>
           </form>
         </Card>
         <Card>
           <form onSubmit={submitUrl} className="space-y-5">
-            <div>
-              <p className="text-sm font-semibold text-slate-900">从网页或 GitHub 学习</p>
-              <p className="mt-1 text-sm leading-6 text-slate-500">自动提取网页正文，按文档标题和代码符号索引仓库。<Link href="/settings#github" className="research-link">配置 GitHub 令牌</Link></p>
-            </div>
             <label className="block">
-              <span className="text-sm font-medium text-slate-700">文章或 GitHub Repository URL</span>
+              <span className="text-sm font-medium text-slate-700">网页或 GitHub 仓库链接</span>
               <input type="url" value={url} onChange={(event) => setUrl(event.target.value)} required placeholder="https://github.com/owner/repository" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500" />
             </label>
+            <Link href="/settings#github" className="research-link">配置 GitHub 令牌</Link>
             {url.includes("github.com/") && <label className="block">
-              <span className="text-sm font-medium text-slate-700">Repository 学习模式</span>
+              <span className="text-sm font-medium text-slate-700">导入范围</span>
               <select value={githubMode} onChange={(event) => setGithubMode(event.target.value as "tutorial" | "deep_dive")} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
-                <option value="tutorial">Tutorial（README / docs / examples）</option>
-                <option value="deep_dive">Deep Dive（额外包含 source / tests）</option>
+                <option value="tutorial">说明文档和示例</option>
+                <option value="deep_dive">文档、示例、源码和测试</option>
               </select>
             </label>}
             <div className="flex flex-wrap gap-3">
-              <button type="submit" disabled={submitting || !url.trim()} className={primaryButton}>{submitting ? "正在处理网页…" : "入库并记录学习"}</button>
-              {failedUrlResource && <button type="button" onClick={retryUrl} disabled={submitting} className={secondaryButton}>重试失败任务</button>}
+              <button type="submit" disabled={submitting || !url.trim()} className={primaryButton}>{submitting ? "正在导入…" : "导入链接"}</button>
+              {failedUrlResource && <button type="button" onClick={retryUrl} disabled={submitting} className={secondaryButton}>重新导入</button>}
             </div>
             {urlStatus && <p className="text-sm text-blue-700">{urlStatus}</p>}
           </form>
         </Card>
-        <Card>
+        <Card className={session ? "" : "lg:col-span-2"}>
           <form onSubmit={submitPdf} className="space-y-5">
             <div>
-              <p className="text-sm font-semibold text-slate-900">从 PDF 学习</p>
-              <p className="mt-1 text-sm text-slate-500">支持文本型 PDF，按标题与章节分块；扫描件 OCR 暂不支持。</p>
+              <p className="text-sm font-semibold text-slate-900">PDF 文件</p>
+              <p className="mt-1 text-sm text-slate-500">仅支持文本型 PDF，不支持扫描件。</p>
             </div>
             <input
               type="file"
@@ -202,31 +199,20 @@ export default function LearnPage() {
               className="block w-full rounded-xl border border-slate-200 px-4 py-3 text-sm"
             />
             <button type="submit" disabled={submitting || !pdf} className={primaryButton}>
-              {submitting ? "正在处理 PDF…" : "上传并提取 Concept"}
+              {submitting ? "正在处理 PDF…" : "上传并提取概念"}
             </button>
             {pdfStatus && <p className="text-sm text-blue-700">{pdfStatus}</p>}
           </form>
         </Card>
-        <div className="space-y-6">
-          <Card>
-            <p className="text-sm font-semibold">本阶段支持</p>
-            <ul className="mt-3 space-y-2 text-sm text-slate-600">
-              <li>• Web URL / Text / Markdown / PDF</li>
-              <li>• 静态解析 + Browser fallback</li>
-              <li>• AI 概念提取</li>
-              <li>• 初始 Memory / Mastery</li>
-            </ul>
+        {session && (
+          <Card className="border-blue-200">
+            <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">已提取的概念</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {session.concepts.map((concept) => <span key={concept.id} title={concept.description} className="rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800">{concept.name}</span>)}
+            </div>
+            <Link href="/quiz" className={`${primaryButton} mt-5 w-full`}>开始自测</Link>
           </Card>
-          {session && (
-            <Card className="border-blue-200">
-              <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">Concepts ready</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {session.concepts.map((concept) => <span key={concept.id} title={concept.description} className="rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800">{concept.name}</span>)}
-              </div>
-              <Link href="/quiz" className={`${primaryButton} mt-5 w-full`}>开始 Quiz</Link>
-            </Card>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );

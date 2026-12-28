@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import date
 from types import SimpleNamespace
 
@@ -149,7 +150,12 @@ def test_research_library_and_evidence(monkeypatch):
                     assert res.status_code == 200, res.text
                     return res.json()["id"]
 
-                rid = await save("W1")
+                assert (await client.post("folders", json={"folder": "论文"})).json() == ["论文"]
+                await client.post("preferences", json={"action": "follow", "value": "cities"})
+                assert (await client.get("folders")).json() == ["论文"]
+                saved = await client.post("library", json={"work_id": "W1", "folder": "论文"})
+                assert saved.json()["metadata"]["folder"] == "论文"
+                rid = saved.json()["id"]
                 assert await save("W1") == rid
                 other = await save("W2")
                 title_only = await save("W3")
@@ -179,7 +185,9 @@ def test_research_library_and_evidence(monkeypatch):
                     await client.post("analyze", json={"task": "read", "ids": [rid], "focus": evidence["id"]})
                 ).status_code == 404
 
+                calls = []
                 async def model(prompt, data):
+                    calls.append((prompt, json.loads(data)))
                     assert "private" not in data
                     return {"paragraphs": [{"text": "Supported", "sources": [1, 2]}]}
 
@@ -190,6 +198,13 @@ def test_research_library_and_evidence(monkeypatch):
                         enabled=True, settings=SimpleNamespace(agent_enabled=True), complete_json=model
                     ),
                 )
+                for mode in ("review", "ideas"):
+                    payload = {"task": mode, "ids": [rid, pdf.id], "instructions": "按年份分组"}
+                    assert (await client.post("analyze", json=payload)).status_code == 200
+                    prompt, message = calls[-1]
+                    assert message["instructions"] == "按年份分组" and "按年份分组" not in prompt
+                    assert len(message["excerpts"]) == 2
+                assert (await client.post("analyze", json={**payload, "task": "skim"})).status_code == 422
                 for mode in ("review", "ideas", "critique", "skim", "read"):
                     response = await client.post("analyze", json={"task": mode, "ids": [rid, pdf.id]})
                     assert response.json()["paragraphs"][0]["sources"] == [1, 2]
@@ -201,6 +216,17 @@ def test_research_library_and_evidence(monkeypatch):
                 assert (await client.post(f"library/{rid}/notes", json=notes)).status_code == 404
                 assert (await client.post("analyze", json=request)).status_code == 404
                 assert await save("W1") != rid
+                assert (await client.get("folders")).json() == []
+                assert (await client.delete(f"library/{rid}")).status_code == 404
+                client.headers.update(headers[0])
+                moved = await client.post(f"library/{rid}/move", json={"folder": ""})
+                assert moved.json()["metadata"]["reading"]["notes"] == "private"
+                assert moved.json()["metadata"]["folder"] == ""
+                assert (await client.delete(f"library/{pdf.id}")).status_code == 200
+                row = next(r for r in (await client.get("library")).json() if r["id"] == rid)
+                assert row["metadata"]["reading"]["attached_pdf"] is None
+                assert (await client.delete(f"library/{rid}")).status_code == 200
+                assert (await client.get(f"library/{rid}/units")).status_code == 404
 
     asyncio.run(scenario())
 

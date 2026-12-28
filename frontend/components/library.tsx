@@ -1,59 +1,70 @@
 "use client";
+import { plainScripts } from "@/lib/scripts";
+import { MathText } from "@/components/math-text";
+import { useFolders } from "@/components/folders";
 
 import Link from "next/link";
 import { useState } from "react";
+import { Instructions } from "./instructions";
 import { AnalysisPanel } from "./analysis";
 import { Upload } from "./pdf-upload";
 import { Workspace } from "./research";
 import { Card, PageHeader, ErrorBanner } from "./ui";
 import { api } from "@/lib/api";
-import { errorText, scope, statusNames, type Entry } from "@/lib/research";
+import { libraryEntries, research, errorText, scope, statusNames, type Entry } from "@/lib/research";
 
 const pages = {
-  reader: [
-    "Paper reader",
-    "论文精读",
-    "上传文本型 PDF，或从知识库打开一篇论文。可切换原文与分段文本，按页核对证据。",
-  ],
-  library: [
-    "My library",
-    "个人科研知识库",
-    "搜索题名、摘要、作者、标签和笔记。选取最多六篇材料，结合原文跨文献提问。",
-  ],
-  ideas: [
-    "Research questions",
-    "选题探索",
-    "选择相关论文，结合实际约束提出候选问题。研究空白仍需另行检索验证。",
-  ],
-  review: [
-    "Literature review",
-    "综述生成",
-    "选择文献，按主题整理观点和分歧。草稿仅覆盖所选材料，正式使用前请核对原文。",
-  ],
+  reader: "论文精读",
+  library: "个人知识库",
+  ideas: "选题探索",
+  review: "综述生成",
 };
 type Mode = keyof typeof pages;
 export function Library({ mode }: { mode: Mode }) {
-  const [eyebrow, title, description] = pages[mode];
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow={eyebrow} title={title} description={description} />
-      <Workspace>{(rows, update) => <Collection rows={rows} mode={mode} update={update} />}</Workspace>
+      <PageHeader title={pages[mode]} />
+      <Workspace>{(rows, update, remove) => <Collection remove={remove} rows={rows} mode={mode} update={update} />}</Workspace>
     </div>
   );
 }
 
-function Collection({ rows, mode, update }: { rows: Entry[]; mode: Mode; update: (r: Entry) => void }) {
+function Collection({ rows, mode, update, remove }: { remove: (id: string) => void; rows: Entry[]; mode: Mode; update: (r: Entry) => void }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
+  const [skillId, setSkillId] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [instructions, setInstructions] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const shown = rows.filter((row) => {
+  const { names, choose } = useFolders();
+  const [folder, setFolder] = useState<string | null>(null);
+  async function manage(row: Entry, deleting: boolean) {
+    setError("");
+    setBusy(true);
+    try {
+      if (deleting) {
+        const effect = row.source_type === "pdf" ? "PDF 原件、标注及关联学习记录将一并删除。" : "单独上传的 PDF 会保留。";
+        if (!window.confirm(`删除《${plainScripts(row.title)}》及其笔记？${effect}此操作无法撤销。`)) return;
+        await research.remove(row.id);
+        remove(row.id);
+        setSelected(old => old.filter(id => id !== row.id && rows.find(r => r.id === id)?.metadata.reading?.attached_pdf !== row.id));
+      } else {
+        const next = await choose("移动到", row.metadata.folder);
+        if (next !== undefined) update(await research.move(row.id, next));
+      }
+    } catch (e) { setError(errorText(e)); }
+    finally { setBusy(false); }
+  }
+  const shown = libraryEntries(rows).filter((row) => {
     const { paper, reading } = row.metadata;
     return (
+      (folder === null || (row.metadata.folder || "") === folder) &&
       (!status || status === (reading?.status ?? "unread")) &&
       [
         row.title,
+        reading?.attached_pdf ? rows.find(r => r.id === reading.attached_pdf)?.title : "",
         paper?.abstract,
         paper?.doi,
         paper?.authors,
@@ -93,7 +104,7 @@ function Collection({ rows, mode, update }: { rows: Entry[]; mode: Mode; update:
           value={q}
           aria-label="筛选文献"
           onChange={(e) => setQ(e.target.value)}
-          placeholder="搜索收藏、标签与笔记"
+          placeholder="搜索标题、作者、摘要、标签或笔记"
         />
         <select
           className="field"
@@ -108,7 +119,12 @@ function Collection({ rows, mode, update }: { rows: Entry[]; mode: Mode; update:
             </option>
           ))}
         </select>
-        <Upload />
+        <select aria-label="筛选文件夹" className="field max-w-48" value={folder ?? "全部文件夹"}
+          onChange={e => setFolder(e.target.value === "全部文件夹" ? null : e.target.value)}>
+          <option>全部文件夹</option><option value="">未分类</option>
+          {names.map(n => <option key={n}>{n}</option>)}
+        </select>
+        <Upload defaultFolder={folder ?? ""} />
       </div>
       {error && <ErrorBanner message={error} />}
       <div
@@ -119,15 +135,21 @@ function Collection({ rows, mode, update }: { rows: Entry[]; mode: Mode; update:
         }
       >
         <Card>
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm text-slate-500">共 {shown.length} 条</span>
-            <Link className="research-link" href="/search">
-              检索文献 →
-            </Link>
+            <div className="ml-auto flex items-center gap-4 whitespace-nowrap">
+              {mode === "library" && <button className="research-link" onClick={async () => {
+                const name = await choose("新建文件夹");
+                if (name) setFolder(name);
+              }}>＋ 新建文件夹</button>}
+              <Link className="research-link" href="/search">
+                检索文献 →
+              </Link>
+            </div>
           </div>
           {shown.length === 0 && (
             <p className="py-10 text-center text-sm text-slate-500">
-              {rows.length ? "没有符合条件的收藏。" : "从检索页收藏论文，或上传你的第一篇 PDF。"}
+              {rows.length ? "没有符合条件的收藏。" : "请先收藏论文或上传文本型 PDF。"}
             </p>
           )}
           {shown.map((r) => {
@@ -140,7 +162,7 @@ function Collection({ rows, mode, update }: { rows: Entry[]; mode: Mode; update:
                 {mode !== "reader" && (
                   <input
                     type="checkbox"
-                    aria-label={r.title}
+                    aria-label={plainScripts(r.title)} title={!usable ? "需要摘要或 PDF" : undefined}
                     className="mt-1 size-4 shrink-0 accent-blue-700"
                     checked={checked}
                     disabled={!usable || (!checked && selected.length >= 6)}
@@ -155,15 +177,14 @@ function Collection({ rows, mode, update }: { rows: Entry[]; mode: Mode; update:
                       className="break-words font-medium leading-6 hover:text-blue-700"
                       href={"/reader?id=" + r.id}
                     >
-                      {r.title}
+                      <MathText text={r.title} />
                     </Link>
                   ) : (
-                    <p>{r.title}</p>
+                    <p><MathText text={r.title} /></p>
                   )}
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span className="pill">
-                      {scope(r)}
-                      {reading?.attached_pdf ? " · 已关联 PDF" : ""}
+                      {r.metadata.pending_pdf && rows.some(file => file.id === r.metadata.pending_pdf && file.ingestion_status === "processing") ? "PDF 解析中" : reading?.attached_pdf ? "PDF 全文" : scope(r)}
                     </span>
                     {r.metadata.paper?.date} · {statusNames[reading?.status ?? "unread"]}
                     {reading?.tags.map((t) => (
@@ -178,9 +199,15 @@ function Collection({ rows, mode, update }: { rows: Entry[]; mode: Mode; update:
                   {reading?.notes && (
                     <p className="line-clamp-2 break-words text-sm text-slate-500">{reading.notes}</p>
                   )}
+                  {mode === "library" && <div className="flex flex-wrap items-center gap-4 text-sm">
+                    <button disabled={busy || r.ingestion_status === "processing"} className="research-link max-w-full truncate" onClick={() => manage(r, false)}>
+                      {r.metadata.folder || "未分类"} · 移动
+                    </button>
+                    <button disabled={busy || r.ingestion_status === "processing"} className="text-red-700" onClick={() => manage(r, true)}>删除</button>
+                  </div>}
                   {!ready && (
                     <button className="research-link" disabled={busy} onClick={() => void check(r)}>
-                      {r.ingestion_status === "failed" ? "解析失败，重试" : "正在解析，刷新状态"}
+                      {r.ingestion_status === "failed" ? "重试解析" : "刷新解析状态"}
                     </button>
                   )}
                 </div>
@@ -191,7 +218,7 @@ function Collection({ rows, mode, update }: { rows: Entry[]; mode: Mode; update:
         {mode !== "reader" && (
           <Card className="min-w-0 space-y-4">
             <h2 className="font-semibold">
-              {mode === "library" ? "知识库问答" : pages[mode][1]} · 已选 {ids.length} 篇
+              {mode === "library" && "知识库问答 · "}已选 {ids.length} / 6 篇
             </h2>
             {selected.length > 0 ? (
               <div className="flex flex-wrap gap-2">
@@ -201,16 +228,15 @@ function Collection({ rows, mode, update }: { rows: Entry[]; mode: Mode; update:
                     key={id}
                     onClick={() => setSelected(selected.filter((i) => i !== id))}
                   >
-                    <span className="truncate">{rows.find((r) => r.id === id)?.title}</span> ×
+                    <span className="truncate"><MathText text={rows.find((r) => r.id === id)?.title ?? ""} /></span> ×
                   </button>
                 ))}
               </div>
-            ) : (
-              <p className="text-sm leading-6 text-slate-500">
-                勾选有摘要或 PDF 的文献开始分析。已关联的 PDF 优先作为依据。
-              </p>
-            )}
-            <AnalysisPanel key={ids.join()} ids={ids} mode={mode} />
+            ) : null}
+            {(mode === "ideas" || mode === "review") && <Instructions mode={mode} text={instructions}
+              change={setInstructions} skillId={skillId} select={setSkillId} importing={importing} setImporting={setImporting} />}
+            <AnalysisPanel key={ids.join()} ids={ids} mode={mode}
+              instructions={instructions} skillId={skillId} importing={importing} />
           </Card>
         )}
       </div>

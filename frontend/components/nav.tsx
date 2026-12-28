@@ -15,7 +15,7 @@ const primary = [
 ];
 const settings = ["/settings", "API 设置", "M14 13a6 6 0 1 0-3-3L3 18v3h4v-3h3v-3z M17 7h.01"];
 const other = [
-  ["/dashboard", "学习仪表盘"],
+  ["/dashboard", "学习概览"],
   ["/learn", "资料导入"],
   ["/quiz", "自测练习"],
   ["/memory", "学习记忆"],

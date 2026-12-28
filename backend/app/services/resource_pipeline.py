@@ -10,6 +10,7 @@ from app.retrieval.embedding import EmbeddingProvider, embedding_space
 from app.services.concepts import extract_concepts
 from app.services.concept_normalization import lock_owner, resolve_concepts
 from app.services.graph_quality import VERSION
+from app.services.paper_attachment import finish_attachments
 from app.services.relations import extract_and_store_concept_relations
 
 
@@ -110,6 +111,8 @@ async def index_parsed_resource(
     resource.resource_metadata = metadata
     resource.ingestion_status = "completed"
     resource.last_ingestion_error = None
+    if resource.source_type == "pdf":
+        finish_attachments(db, resource)
     db.commit()
     db.refresh(resource)
     return concepts, units, len(relations)

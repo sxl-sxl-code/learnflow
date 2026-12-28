@@ -1,4 +1,5 @@
-"""Personal ranking stays local. Only public arXiv result sets are shared."""
+"""Personal ranking stays local. Only public result sets are shared."""
+import asyncio
 from collections import Counter
 from datetime import timedelta
 import re
@@ -68,7 +69,8 @@ def change(db, uid, action, value=""):
         data["recent"] = []
     elif action in ("pause", "resume"):
         data["paused"] = action == "pause"
-    db.merge(DiscoveryProfile(user_id=uid, preferences=data))
+    row = db.get(DiscoveryProfile, uid)
+    db.merge(DiscoveryProfile(user_id=uid, preferences={**(row.preferences if row else {}), **data}))
     db.commit()
     return data
 
@@ -139,10 +141,23 @@ def topics(current, previous, q):
     return rows
 
 
-async def discover(q, days, weights, saved):
+async def discover(q, days, weights, saved, featured=False):
     start, end = scholar.window(days)
     query = (await bilingual.english(q)).casefold()
-    now = await sample(query, start, end)
+    published = []
+    if featured:
+        async def preprints():
+            try:
+                return await sample(query, start, end)
+            except HTTPException as exc:
+                return exc
+        now, published = await asyncio.gather(preprints(), featured_papers(query, days))
+        if isinstance(now, HTTPException):
+            if not published:
+                raise now
+            now = {"items": []}
+    else:
+        now = await sample(query, start, end)
     previous_start = start - timedelta(days=days)
     prior = None
     if now["items"]:
@@ -154,7 +169,9 @@ async def discover(q, days, weights, saved):
     before = [phrases(p["title"]) for p in prior["items"]] if prior else []
     hot = topics(current, before, query)
     ranked = []
-    for i, (p, group) in enumerate(zip(now["items"], current)):
+    candidates = published + now["items"]
+    for i, p in enumerate(candidates):
+        group = phrases(p["title"]) if i < len(published) else current[i - len(published)]
         keys = {paper_key(p["id"]), scholar.title_key(p["title"])}
         if p.get("doi"):
             keys.add(p["doi"])
@@ -167,9 +184,34 @@ async def discover(q, days, weights, saved):
         related = sorted(overlap, key=lambda w: (-weights[w], w))[:3]
         score = (sum(min(6, weights[w]) for w in related) + 3 * bool(matched)
                  + 2 * set(terms(query)).issubset(words) + 3 / (1 + i / 15))
+        if i < len(published):
+            score += 12 + 6 * (1 - i / len(published))
         ranked.append((score, dict(p, matches=matched, related=related)))
     ranked.sort(key=lambda pair: -pair[0])
     return dict(query=query, start=start, end=end, previous_start=previous_start,
                 previous_end=start - timedelta(days=1), current=len(current),
                 previous=len(before) if prior else None, topics=hot,
                 papers=[p for _, p in ranked])
+
+
+async def featured_papers(query, days):
+    """Use exact venue identifiers, never infer prestige from title keywords."""
+
+    # Nature, Science, Cell, Nature Communications, Nature Machine Intelligence,
+    # IEEE TPAMI, IJCV, JMLR, The Lancet, NEJM and PNAS.
+    journals = "0028-0836|0036-8075|0092-8674|2041-1723|2522-5839|0162-8828|0920-5691|1532-4435|0140-6736|0028-4793|0027-8424"
+    clean = " ".join(re.sub(r"[,|:]", " ", query).split())
+    if not clean:
+        return []
+    start, end = scholar.window(days)
+    base = scholar.query_filter(clean) + scholar.dates(start, end)
+    async def fetch(source):
+        try:
+            data = await scholar.cached(filter=base + ",primary_location.source." + source,
+                                        per_page=30, select=scholar._FIELDS, sort="publication_date:desc")
+            return [p for p in data["items"] if p.get("source") and
+                    str(start) <= (p.get("date") or "") <= str(end)]
+        except HTTPException:
+            return []
+    groups = await asyncio.gather(fetch("id:" + "|".join(scholar._CONFERENCES)), fetch("issn:" + journals))
+    return sorted(groups[0] + groups[1], key=lambda p: p["date"], reverse=True)

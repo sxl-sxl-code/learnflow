@@ -1,4 +1,6 @@
 "use client";
+import { MathText } from "@/components/math-text";
+import { useFolders } from "@/components/folders";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { Card, ErrorBanner, PageHeader, primaryButton, secondaryButton } from "@/components/ui";
@@ -40,16 +42,15 @@ function Abstract({ paper }: { paper: Paper }) {
       <summary className="cursor-pointer text-blue-700">
         <span className="group-open/abstract:hidden">展开摘要</span>
         <span className="hidden group-open/abstract:inline">收起摘要</span>
-        {!chinese && <span className="ml-2 text-xs text-slate-500">AI 中文介绍 · 可对照原文</span>}
       </summary>
       <div className="mt-3 space-y-3 break-words rounded-xl bg-slate-50 p-4">
         {chinese ? (
-          <p>{original}</p>
+          <p><MathText text={original} /></p>
         ) : (
           <>
             <div aria-live="polite">
               {busy && <p className="text-slate-500">正在根据原摘要生成中文介绍…</p>}
-              {intro && <p className="leading-7 text-slate-800">{intro}</p>}
+              {intro && <p className="leading-7 text-slate-800"><strong>AI 摘要　</strong><MathText text={intro} /></p>}
               {error && (
                 <p className="text-amber-800">
                   {error}{" "}
@@ -60,11 +61,11 @@ function Abstract({ paper }: { paper: Paper }) {
               )}
             </div>
             {error ? (
-              <p>{original}</p>
+              <p><MathText text={original} /></p>
             ) : (
               <details>
                 <summary className="cursor-pointer text-blue-700">查看原文</summary>
-                <p className="mt-2">{original}</p>
+                <p className="mt-2"><MathText text={original} /></p>
               </details>
             )}
           </>
@@ -77,11 +78,7 @@ function Abstract({ paper }: { paper: Paper }) {
 export default function Search() {
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="OpenAlex · Crossref · arXiv"
-        title="文献检索"
-        description="按关键词或完整题名检索，分别浏览期刊会议论文和 arXiv 预印本。"
-      />
+      <PageHeader title="文献检索" />
       <Workspace>{(rows, update) => <Results rows={rows} update={update} />}</Workspace>
     </div>
   );
@@ -190,11 +187,13 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const { choose } = useFolders();
   async function save(p: Paper) {
     setSaving(p.id);
     setError("");
     try {
-      update(await research.save(p.id));
+      const folder = await choose("收藏到");
+      if (folder !== undefined) update(await research.save(p.id, folder));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -278,8 +277,6 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
                 onChange={(e) => setBilingual(e.target.checked)} />
               中英双语检索
             </label>
-            {arxiv ? "中文关键词自动补充英文，英文直接检索。" : "本地翻译关键词，分别检索中英文。"}
-            论文标题和编号保留原文。长词组可手动选择「关键词」。
           </div>
           {!arxiv && <>
           <div className="flex flex-wrap gap-2">
@@ -362,9 +359,7 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
               去 arXiv 检索 ↗
             </a>
           </p>
-        ) : <p className="text-xs text-slate-500">
-          多个刊会取并集，年份与近期时段二选一。完整 DOI 直接定位论文，忽略其他筛选。OpenAlex 限流时，普通检索会自动转到 Crossref。
-        </p>}
+        ) : null}
       </Card>
       {error && <ErrorBanner message={error} />}
       {busy && (
@@ -418,7 +413,7 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
                 href={"/?" + new URLSearchParams({ q: last.q, days: last.days || "90" })}
                 className="research-link"
               >
-                查看关键词整体趋势 →
+                查看研究趋势 →
               </Link>
             )}
           </div>
@@ -469,7 +464,7 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
                   {p.venue_metrics?.h_index != null && <span>刊会 H 指数 {p.venue_metrics.h_index}</span>}
                   {p.topic && <span className="pill">{p.topic}</span>}
                 </div>
-                <h2 className="break-words text-lg font-semibold">{p.title}</h2>
+                <h2 className="break-words text-lg font-semibold"><MathText text={p.title} /></h2>
                 <p className="text-sm text-slate-500">{p.authors.join(" · ")}</p>
                 {p.abstract ? (
                   <Abstract paper={p} />
@@ -481,11 +476,11 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
                     <FullText paper={p} />
                     {saved ? (
                       <Link className={primaryButton} href={"/reader?id=" + saved.id}>
-                        打开已收藏文献
+                        打开文献
                       </Link>
                     ) : (
                       <button className={secondaryButton} disabled={!!saving} onClick={() => void save(p)}>
-                        {saving === p.id ? "收藏中…" : "＋ 收藏到知识库"}
+                        {saving === p.id ? "收藏中…" : "收藏到知识库"}
                       </button>
                     )}
                   </div>

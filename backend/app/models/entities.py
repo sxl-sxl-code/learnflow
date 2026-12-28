@@ -312,3 +312,14 @@ class DiscoveryProfile(Base):
     __tablename__ = "discovery_profiles"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     preferences: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class ResearchSkill(Base, TimestampMixin):
+    __tablename__ = "research_skills"
+    __table_args__ = (UniqueConstraint("user_id", "source", name="uq_research_skill_source"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(1024))
+    revision: Mapped[str] = mapped_column(String(64))
+    plan: Mapped[dict] = mapped_column(JSON)
+    files: Mapped[dict] = mapped_column(JSON)

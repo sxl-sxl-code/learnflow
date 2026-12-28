@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask, TextLayer } from "pdfjs-dist";
 import { research, errorText, locationLabel, type Entry, type Highlight, type Passage, type PdfAction } from "@/lib/research";
+import { highlightLines } from "@/lib/highlight-lines";
 import { ErrorBanner } from "./ui";
 import "./pdf-reader.css";
 
@@ -47,6 +48,7 @@ export function PdfReader({ item, source, page, units, setPage, update, ask, app
   const [zoom, setZoom] = useState(100);
   const [width, setWidth] = useState(0);
   const [drawer, setDrawer] = useState<"contents" | "marks" | null>(null);
+  const [activeMark, setActiveMark] = useState<{ id: string; x: number; y: number }>();
   const [picked, setPicked] = useState<Picked>();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -94,6 +96,7 @@ export function PdfReader({ item, source, page, units, setPage, update, ask, app
       if (disposed) return;
       setError("");
       setPicked(undefined);
+      setActiveMark(undefined);
       setMessage("");
       const container = box.current!;
       const keep = paintedPage.current === page;
@@ -139,17 +142,19 @@ export function PdfReader({ item, source, page, units, setPage, update, ask, app
         setPicked(undefined);
         return;
       }
+      setActiveMark(undefined);
       const text = selection.toString().trim();
       const bounds = paper.getBoundingClientRect();
       const outer = viewport.getBoundingClientRect();
       const range = selection.getRangeAt(0);
-      const rects: Highlight["rects"] = [];
+      const fragments: Highlight["rects"] = [];
       for (const r of range.getClientRects()) {
         const left = Math.max(r.left, bounds.left), top = Math.max(r.top, bounds.top);
         const w = Math.min(bounds.right, r.right) - left, h = Math.min(bounds.bottom, r.bottom) - top;
-        if (w > 1 && h > 1) rects.push([(left - bounds.left) / bounds.width, (top - bounds.top) / bounds.height,
+        if (w > 1 && h > 1) fragments.push([(left - bounds.left) / bounds.width, (top - bounds.top) / bounds.height,
           w / bounds.width, h / bounds.height]);
       }
+      const rects = highlightLines(fragments);
       if (!text || !rects.length || text.length > 4000 || rects.length > 160) {
         setPicked(undefined);
         if (text) setMessage("请缩小选区，单次最多选择 4000 个字符、160 行。");
@@ -165,7 +170,47 @@ export function PdfReader({ item, source, page, units, setPage, update, ask, app
     return () => document.removeEventListener("selectionchange", capture);
   }, []);
 
+  useEffect(() => {
+    if (!activeMark) return;
+    function dismiss(e: PointerEvent) {
+      if (!(e.target instanceof Element && e.target.closest(".pdf-mark-actions"))) setActiveMark(undefined);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") setActiveMark(undefined);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [activeMark]);
+
+  const pageMarks = marks.filter(m => m.page === page).map(m => ({
+    ...m, rects: highlightLines(m.rects),
+  }));
+
+  function openMark(clientX: number, clientY: number) {
+    // Leave the SVG transparent to pointer events so dragging still selects PDF text.
+    if (saving || !window.getSelection()?.isCollapsed) return;
+    const bounds = sheet.current!.getBoundingClientRect();
+    const x = (clientX - bounds.left) / bounds.width;
+    const y = (clientY - bounds.top) / bounds.height;
+    const mark = pageMarks.findLast(m => m.rects.some(([left, top, w, h]) =>
+      x >= left && x <= left + w && y >= top && y <= top + h));
+    if (!mark) return;
+    const outer = box.current!.getBoundingClientRect();
+    const top = clientY - outer.top;
+    setPicked(undefined);
+    setActiveMark({
+      id: mark.id,
+      x: Math.max(4, Math.min(outer.width - 148, clientX - outer.left - 72)),
+      y: top > 62 ? top - 58 : top + 12,
+    });
+  }
+
   function clear() {
+    setActiveMark(undefined);
     window.getSelection()?.removeAllRanges();
     setPicked(undefined);
   }
@@ -220,16 +265,30 @@ export function PdfReader({ item, source, page, units, setPage, update, ask, app
               e.preventDefault();
               go(page + (e.key === "ArrowRight" ? 1 : -1));
             }
-          }} onScroll={() => { if (picked) clear(); }}>
+          }} onScroll={() => { if (picked || activeMark) clear(); }}>
           {!count && !error && <p className="p-6 text-center text-sm text-slate-600">正在打开 PDF…</p>}
-          <div ref={sheet} className="pdf-sheet">
+          <div ref={sheet} className="pdf-sheet" onClick={e => openMark(e.clientX, e.clientY)}>
             <div ref={surface} />
-            {marks.filter((m) => m.page === page).flatMap((m) => m.rects.map(([x,y,w,h],i) =>
-              <span key={m.id+i} data-highlight={m.id} className="pointer-events-none absolute mix-blend-multiply"
-                style={{left:x*100+"%",top:y*100+"%",width:w*100+"%",height:h*100+"%",background:colors[m.color],opacity:0.48}} />
-            ))}
+            {/* Composite once so overlapping lines never darken. Newer marks paint last. */}
+            <svg className="pdf-highlights" aria-hidden="true" viewBox="0 0 1 1" preserveAspectRatio="none"
+              shapeRendering="crispEdges">
+              {pageMarks.map(m => (
+                <g key={m.id} data-highlight={m.id} fill={colors[m.color]}>
+                  {m.rects.map(([x, y, width, height], i) => (
+                    <rect key={i} x={x} y={y} width={width} height={height} />
+                  ))}
+                </g>
+              ))}
+            </svg>
           </div>
         </div>
+        {activeMark && <div role="group" aria-label="高亮操作" className="pdf-actions pdf-mark-actions"
+          style={{left:activeMark.x, top:activeMark.y}}>
+          <button type="button" disabled={saving} onClick={() => void changeMark(undefined, activeMark.id)}>
+            {saving ? "删除中…" : "删除高亮"}
+          </button>
+          <button type="button" aria-label="关闭高亮操作" onClick={clear}>×</button>
+        </div>}
         {picked && <div role="toolbar" aria-label="选文操作" className="pdf-actions" style={{left:picked.x, top:picked.y}}
           onMouseDown={(e) => e.preventDefault()}>
           <div className="flex justify-around">

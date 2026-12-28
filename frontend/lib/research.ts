@@ -46,7 +46,7 @@ export type Highlight = PdfQuote & {
   color: "yellow" | "green" | "blue" | "pink";
   rects: [number, number, number, number][];
 };
-export type Entry = Resource & { metadata: { paper?: Paper; reading?: Notes; pdf_highlights?: Highlight[] } };
+export type Entry = Resource & { metadata: { pending_pdf?: string; folder?: string; paper?: Paper; reading?: Notes; pdf_highlights?: Highlight[] } };
 export type Trend = {
   id: string;
   name: string;
@@ -75,6 +75,7 @@ export type Passage = {
   section: string | null;
   text: string;
 };
+export type ResearchSkill = { id: string; name: string; source: string; revision: string; files: string[]; steps: string[] };
 export type Analysis = {
   notice: string;
   evidence: Passage[];
@@ -82,6 +83,17 @@ export type Analysis = {
 };
 
 export const statusNames = { unread: "待阅读", reading: "阅读中", done: "已读完" };
+export function libraryEntries(rows: Entry[]) {
+  const attached = new Set<string>();
+  for (const row of rows) {
+    if (row.source_type !== "paper") continue;
+    const id = row.metadata.reading?.attached_pdf;
+    if (id) attached.add(id);
+    if (row.metadata.pending_pdf) attached.add(row.metadata.pending_pdf);
+  }
+  return rows.filter(row => row.source_type !== "pdf" || row.ingestion_status === "failed" || !attached.has(row.id));
+}
+
 export function scope(item: Entry) {
   return item.source_type === "pdf" ? "PDF" : item.metadata.paper?.abstract ? "摘要" : "仅题录";
 }
@@ -105,7 +117,11 @@ export const research = {
     request<SearchResult>("/research/search?" + new URLSearchParams(params)),
   abstractZh: (id: string) =>
     request<{ introduction: string }>("/research/abstract-zh", post({ work_id: id })),
-  save: (id: string) => request<Entry>("/research/library", post({ work_id: id })),
+  folders: () => request<string[]>("/research/folders"),
+  createFolder: (folder: string) => request<string[]>("/research/folders", post({ folder })),
+  move: (id: string, folder: string) => request<Entry>(`/research/library/${id}/move`, post({ folder })),
+  remove: (id: string) => request<{id: string}>(`/research/library/${id}`, { method: "DELETE" }),
+  save: (id: string, folder: string) => request<Entry>("/research/library", post({ work_id: id, folder })),
   library: () => request<Entry[]>("/research/library"),
   notes: (id: string, notes: Notes) => request<Entry>(`/research/library/${id}/notes`, post(notes)),
   units: (id: string) => request<Passage[]>(`/research/library/${id}/units`),
@@ -113,8 +129,11 @@ export const research = {
     request<Entry>(`/research/library/${id}/highlights`, post(mark)),
   removeHighlight: (id: string, mark: string) =>
     request<Entry>(`/research/library/${id}/highlights/${mark}/remove`, post({})),
-  analyze: (ids: string[], task: string, question: string, focus?: string, selection?: PdfQuote) =>
-    request<Analysis>("/research/analyze", post({ ids, task, question, focus, selection })),
+  skills: () => request<ResearchSkill[]>("/research/skills"),
+  installSkill: (url: string) => request<ResearchSkill>("/research/skills", post({ url })),
+  uninstallSkill: (id: string) => request<{id: string}>(`/research/skills/${id}`, { method: "DELETE" }),
+  analyze: (ids: string[], task: string, question: string, focus?: string, selection?: PdfQuote, instructions?: string, skill_id?: string) =>
+    request<Analysis>("/research/analyze", post({ ids, task, question, focus, selection, instructions, skill_id })),
   async pdf(id: string) {
     const response = await fetch(`${API_BASE}/research/library/${id}/pdf`, {
       headers: { Authorization: "Bearer " + storage.getAccessToken() },

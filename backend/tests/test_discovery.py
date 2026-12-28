@@ -90,3 +90,23 @@ def test_prior_outage_preserves_recommendations(monkeypatch):
     data = asyncio.run(discovery.discover("扩散模型", 30, Counter(), set()))
     assert data["query"] == "diffusion models"
     assert data["previous"] is None and len(data["papers"]) == 1
+
+
+def test_recent_featured_venues_and_preprint_fallback(monkeypatch):
+    async def lookup(**params):
+        if "source.id:" in params["filter"]:
+            raise HTTPException(429)
+        assert "source.issn:" in params["filter"]
+        return {"items": [
+            dict(id="W1", source="Nature", title="AI Methods", date=str(scholar.window(30)[1])),
+            dict(id="W2", source="Nature", title="Earlier AI", date="2001-01-01"),
+        ]}
+
+    async def sample(*args):
+        return {"items": [dict(id="AX:1", title="AI Preprint"), dict(id="AX:2", title="AI Methods")]}
+
+    monkeypatch.setattr(scholar, "cached", lookup)
+    monkeypatch.setattr(discovery, "sample", sample)
+    result = asyncio.run(discovery.discover("AI", 30, Counter(), set(), featured=True))
+    assert [p["id"] for p in result["papers"]] == ["W1", "AX:1"]
+    assert result["current"] == 2

@@ -162,7 +162,7 @@ function ConnectionCard({ service, settings, userId, onChange, onExpired }: {
           {profile && models.length > 0 && <select aria-label="从服务返回的模型中选择" className="field w-full"
             value={models.includes(model) ? model : ""} disabled={!!busy}
             onChange={(e) => { setModel(e.target.value); resetFeedback(); }}>
-            <option value="" disabled>选择服务返回的模型</option>
+            <option value="" disabled>选择模型</option>
             {models.map((id) => <option value={id} key={id}>{id}</option>)}
           </select>}
           {service === "zotero" && <label className="block text-sm font-medium">
@@ -191,7 +191,7 @@ function ConnectionCard({ service, settings, userId, onChange, onExpired }: {
             <button type="button" className={secondaryButton} disabled={!!busy || (!testSaved && !(profile ? draft && validUrl : ready))}
               onClick={() => perform("test")}>{busy === "test" ? "测试中…" : "测试连接"}</button>
             {current.saved && <button type="button" className="ml-auto p-2 text-sm text-red-700"
-              disabled={!!busy} onClick={() => perform("remove")}>移除</button>}
+              disabled={!!busy} onClick={() => perform("remove")}>移除密钥</button>}
           </div>
           {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
           {error && <ErrorBanner message={error} />}
@@ -257,7 +257,7 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <PageHeader eyebrow="Integrations" title="API 设置" description="个人密钥仅对当前账户生效。密钥在服务器加密保存，保存后无法查看原文。你可以随时替换或移除。" />
+      <PageHeader title="API 设置" description="密钥仅供当前账户使用。服务器加密保存后，只能替换或移除。" />
       {!settings.storage_ready && <ErrorBanner message="密钥存储不可用，请联系管理员检查 INTEGRATION_ENCRYPTION_KEY。" />}
       {!settings.agent_enabled ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">服务器尚未开启 AI 阅读和科研对话。请管理员启用 AGENT_ENABLED。</p> :
         !settings.harness ? <p className="text-sm text-amber-900">个人 Zotero 查询需要管理员启用 harness 运行模式。</p> :

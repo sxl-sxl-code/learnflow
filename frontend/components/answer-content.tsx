@@ -1,13 +1,14 @@
+import { MathText } from "@/components/math-text";
 import type { ReactNode } from "react";
 
 // Render a small, safe Markdown subset. All text remains React-escaped; HTML is never injected.
 function inline(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**")) return <strong key={i} className="font-semibold text-slate-900">{part.slice(2, -2)}</strong>;
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={i} className="font-semibold text-slate-900"><MathText text={part.slice(2, -2)} /></strong>;
     if (part.startsWith("`") && part.endsWith("`")) return <code key={i} className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.88em] text-blue-800">{part.slice(1, -1)}</code>;
     const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
-    if (link) return <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer" className="break-all text-blue-700 underline decoration-blue-200 underline-offset-4">{link[1]}</a>;
-    return part;
+    if (link) return <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer" className="break-all text-blue-700 underline decoration-blue-200 underline-offset-4"><MathText text={link[1]} /></a>;
+    return <MathText key={i} text={part} />;
   });
 }
 

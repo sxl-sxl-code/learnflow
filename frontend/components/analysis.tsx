@@ -1,4 +1,6 @@
 "use client";
+import { MathText } from "@/components/math-text";
+import { downloadReport } from "@/lib/export-report";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AnswerContent } from "./answer-content";
@@ -9,7 +11,7 @@ const actions = {
   skim: "速读",
   read: "精读",
   critique: "批判性阅读",
-  ideas: "生成候选选题",
+  ideas: "生成选题",
   review: "生成综述草稿",
   question: "提问",
 };
@@ -17,6 +19,9 @@ const actions = {
 export function AnalysisPanel({
   ids,
   mode,
+  instructions,
+  skillId,
+  importing,
   focus,
   quote,
   jump,
@@ -24,6 +29,9 @@ export function AnalysisPanel({
 }: {
   ids: string[];
   mode: "ideas" | "review" | "reader" | "library";
+  instructions?: string;
+  skillId?: string;
+  importing?: boolean;
   focus?: string;
   quote?: PdfAction;
   jump?: (p: Passage) => void;
@@ -47,14 +55,14 @@ export function AnalysisPanel({
   const [copied, setCopied] = useState(false);
   const [opened, setOpened] = useState<number>();
   async function run(task: keyof typeof actions) {
-    if (!ids.length || busy) return;
+    if (!ids.length || busy || importing) return;
     setBusy(actions[task]);
     setError("");
     setReport(undefined);
     setCopied(false);
     setOpened(undefined);
     try {
-      setReport(await research.analyze(ids, task, question, focus, quote && { page: quote.page, text: quote.text }));
+      setReport(await research.analyze(ids, task, question, focus, quote && { page: quote.page, text: quote.text }, instructions?.trim() || undefined, skillId || undefined));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -109,18 +117,28 @@ export function AnalysisPanel({
           aria-label="科研问题"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder={draft ? "可选填研究问题、范围与限制条件" : "向所选材料提问，或输入要查找的术语…"}
+          placeholder={draft ? "研究问题、范围或限制（选填）" : "输入问题或术语…"}
         />
-        <button className={primaryButton} disabled={!ids.length || !!busy || (!draft && !question.trim())}>
+        <button className={primaryButton} disabled={!ids.length || !!busy || importing || (!draft && !question.trim())}>
           {busy ? busy + "中…" : draft ? actions[mode] : mode === "reader" ? "引用原文回答" : "跨文献提问"}
         </button>
       </form>
-      <p className="text-xs leading-5 text-slate-500">
-        分析范围为所选摘要或 PDF 节选。启用 AI 后会将问题与节选发送给已配置的模型。未启用时仅提取原文。
-      </p>
+      <details className="text-sm">
+        <summary className="cursor-pointer">分析范围与隐私</summary>
+        {mode === "ideas" && "研究空白需另行检索验证。"}
+        {mode === "review" && "草稿仅涵盖所选文献，请核对原文。"}
+        启用 AI 后，问题、{draft && "自定义指令、所选技能文件、"}摘要或 PDF 节选会发送给模型。关闭时仅提取原文。
+      </details>
       {error && <ErrorBanner message={error} />}
       {report && (
         <div className="space-y-4" aria-live="polite">
+          {draft && report.paragraphs.length > 0 && <div className="flex gap-3">
+            {["Word", "MD"].map(kind => <button key={kind} className={secondaryButton}
+              onClick={() => downloadReport(mode === "ideas" ? "选题探索" : "文献综述", format(), kind === "Word")
+                .catch(() => setError("导出失败，请重试。"))}>导出 {kind}</button>)}
+          </div>}
+          <div className={draft ? "max-h-[60vh] space-y-4 overflow-y-auto break-words pr-3" : "space-y-4"}
+            tabIndex={draft ? 0 : undefined}>
           {report.notice && <p className="text-sm text-amber-800">{report.notice}</p>}
           {report.paragraphs.map((p, i) => (
             <div key={i}>
@@ -154,7 +172,7 @@ export function AnalysisPanel({
                       jump?.(report.evidence[n - 1]);
                     }}
                   >
-                    [{n}] {report.evidence[n - 1].title} · {locationLabel(report.evidence[n - 1])}
+                    [{n}] <MathText text={report.evidence[n - 1].title} /> · {locationLabel(report.evidence[n - 1])}
                   </button>
                 ))}
               </div>
@@ -180,6 +198,7 @@ export function AnalysisPanel({
               </div>
             </>
           )}
+          </div>
         </div>
       )}
     </div>
@@ -192,14 +211,14 @@ function Source({ passage: p, jump }: { passage: Passage; jump?: (p: Passage) =>
     <div className="rounded-xl bg-slate-50 p-4 text-sm leading-6">
       {jump ? (
         <button className="research-link text-left" onClick={() => jump(p)}>
-          {label}
+          <MathText text={label} />
         </button>
       ) : (
         <Link className="research-link" href={"/reader?id=" + p.resource_id + "&unit=" + p.id}>
-          {label} ↗
+          <MathText text={label} /> ↗
         </Link>
       )}
-      <p className="mt-2 max-h-60 overflow-y-auto whitespace-pre-line break-words text-slate-700">{p.text}</p>
+      <p className="mt-2 max-h-60 overflow-y-auto whitespace-pre-line break-words text-slate-700"><MathText text={p.text} /></p>
     </div>
   );
 }

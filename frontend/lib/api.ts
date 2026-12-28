@@ -70,9 +70,11 @@ export const api = {
   login(payload: { email: string; password: string }) {
     return request<AuthSession>("/auth/login", { method: "POST", body: JSON.stringify(payload) });
   },
-  uploadPdf(file: File, payload: { user_id?: string; display_name: string; title: string }) {
+  uploadPdf(file: File, payload: { paperId?: string; folder?: string; user_id?: string; display_name: string; title: string }) {
     const form = new FormData();
     form.append("file", file);
+    if (payload.paperId) form.append("paper_id", payload.paperId);
+    if (payload.folder) form.append("folder", payload.folder);
     form.append("display_name", payload.display_name);
     form.append("title", payload.title);
     if (payload.user_id) form.append("user_id", payload.user_id);

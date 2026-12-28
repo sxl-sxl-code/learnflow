@@ -8,8 +8,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.integrations import router as integrations_router
-from app.api.research import router as research_router
+from app.api.research import folders, router as research_router
 from app.services.integrations import model_settings
+from app.services.paper_attachment import attach
+from app.services.concept_normalization import lock_owner
 from app.config.settings import get_settings
 from app.db.session import get_db
 from app.llm.provider import DeepSeekProvider
@@ -187,6 +189,8 @@ async def post_pdf_resource(
     user_id: str | None = Form(default=None),
     display_name: str = Form(default="Learner"),
     title: str | None = Form(default=None),
+    folder: str = Form(default="", max_length=60),
+    paper_id: str | None = Form(default=None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Resource:
@@ -201,8 +205,27 @@ async def post_pdf_resource(
     if not raw.startswith(b"%PDF-"):
         raise HTTPException(status_code=422, detail="invalid PDF file")
     owner_id = enforce_user_id(user_id, current_user)
+    if paper_id:
+        paper_query = select(Resource).where(Resource.id == paper_id, Resource.user_id == owner_id,
+                                             Resource.source_type == "paper")
+        paper = db.scalar(paper_query)
+        if not paper:
+            raise HTTPException(404, "未找到要关联的论文。")
+        folder = paper.resource_metadata.get("folder", "")
+    if folder and folder not in folders(db, owner_id):
+        raise HTTPException(422, "文件夹不存在。")
     resource = create_pending_pdf_resource(db, raw, filename, title, owner_id, current_user.display_name)
+    if paper_id:
+        lock_owner(db, owner_id)
+        paper = db.scalar(paper_query.with_for_update().execution_options(populate_existing=True))
+        if not paper:
+            raise HTTPException(404, "未找到要关联的论文。")
+        db.refresh(resource)
+        attach(paper, resource)
+    if folder and (not paper_id or resource.ingestion_status != "completed"):
+        resource.resource_metadata = {**resource.resource_metadata, "folder": folder}
     if resource.ingestion_status == 'completed':
+        db.commit()
         return resource
     object_key = f"users/{owner_id}/resources/{resource.id}/source.pdf"
     try:

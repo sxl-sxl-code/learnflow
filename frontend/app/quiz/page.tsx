@@ -8,6 +8,8 @@ import { api } from "@/lib/api";
 import { storage } from "@/lib/storage";
 import type { Quiz, QuizResult } from "@/lib/types";
 
+const questionTypes: Record<string, string> = { recall: "回忆", understanding: "理解", application: "应用", contrast: "对比", reasoning: "推理" };
+
 export default function QuizPage() {
   const [ready, setReady] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
@@ -37,7 +39,7 @@ export default function QuizPage() {
       setResult(null);
       setAnswers({});
     } catch (err) {
-      setError(err instanceof Error ? err.message : "生成 Quiz 失败");
+      setError(err instanceof Error ? err.message : "生成自测题失败");
     } finally {
       setBusy(false);
     }
@@ -68,24 +70,24 @@ export default function QuizPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader eyebrow="Quiz" title="巩固与评估" description="围绕刚学习的 Concept 回答 3 道题，提交后更新 Mastery、Memory 和 Review。" />
+      <PageHeader title="自测练习" />
       {error && <ErrorBanner message={error} />}
-      {!ready ? <Card className="py-16 text-center text-sm text-slate-400">正在恢复 Quiz…</Card> : !session ? (
-        <EmptyState title="还没有学习 Session" description="请先记录今日学习内容并提取 Concept。" action={<Link href="/learn" className={primaryButton}>前往 Learn</Link>} />
+      {!ready ? <Card className="py-16 text-center text-sm text-slate-400">正在加载自测题…</Card> : !session ? (
+        <EmptyState title="暂无学习记录" description="导入资料后即可生成自测题。" action={<Link href="/learn" className={primaryButton}>导入资料</Link>} />
       ) : result ? (
         <div className="space-y-6">
           <Card className="border-blue-200 bg-blue-50/40">
-            <p className="text-sm text-slate-500">本次综合得分</p>
+            <p className="text-sm text-slate-500">自测得分</p>
             <div className="mt-2 flex items-end gap-3"><p className="text-5xl font-semibold tracking-tight">{Math.round(result.average_score * 100)}</p><span className="pb-1 text-slate-500">/ 100</span></div>
             <div className="mt-5"><ScoreBar value={result.average_score} /></div>
-            <p className="mt-3 text-sm text-slate-600">已更新 Mastery，并创建/更新 {result.review_tasks_created} 个 Review 任务。</p>
+            <p className="mt-3 text-sm text-slate-600">掌握度已更新，本次新增或更新了 {result.review_tasks_created} 个复习任务。</p>
           </Card>
           <div className="space-y-4">
             {result.evaluations.map((item, index) => (
               <Card key={item.question_id}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="font-semibold">第 {index + 1} 题反馈</h2>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-sm">Mastery {Math.round(item.old_mastery * 100)}% → {Math.round(item.new_mastery * 100)}%</span>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-sm">掌握度 {Math.round(item.old_mastery * 100)}% → {Math.round(item.new_mastery * 100)}%</span>
                 </div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-3">
                   {[['正确性', item.correctness], ['完整性', item.completeness], ['推理质量', item.reasoning_quality]].map(([label, score]) => (
@@ -94,9 +96,9 @@ export default function QuizPage() {
                 </div>
                 <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/70 p-4">
                   <p className="text-sm font-semibold text-blue-900">参考答案</p>
-                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{item.reference_answer ?? "旧版结果未保存参考答案，请完成一组新 Quiz。"}</p>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{item.reference_answer ?? "本次自测未保存参考答案。"}</p>
                 </div>
-                {item.explanation && <div className="mt-4"><p className="text-sm font-medium text-slate-700">答案解释</p><p className="mt-2 text-sm leading-6 text-slate-600">{item.explanation}</p></div>}
+                {item.explanation && <div className="mt-4"><p className="text-sm font-medium text-slate-700">解析</p><p className="mt-2 text-sm leading-6 text-slate-600">{item.explanation}</p></div>}
                 {item.sources?.length > 0 && (
                   <div className="mt-4">
                     <p className="text-sm font-medium text-slate-700">材料来源</p>
@@ -121,27 +123,26 @@ export default function QuizPage() {
             ))}
           </div>
           <div className="flex flex-wrap gap-3">
-            <Link href="/memory" className={primaryButton}>查看 Memory 更新</Link>
-            <Link href="/learn" className={secondaryButton}>记录新内容</Link>
+            <Link href="/memory" className={primaryButton}>查看学习记忆</Link>
+            <Link href="/learn" className={secondaryButton}>导入资料</Link>
           </div>
         </div>
       ) : !quiz ? (
         <Card className="py-12 text-center">
-          <p className="text-sm text-slate-500">当前 Session</p>
+          <p className="text-sm text-slate-500">自测范围</p>
           <h2 className="mt-2 text-xl font-semibold">{session.concepts.map((item) => item.name).join(" · ")}</h2>
-          <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-500">将根据本次内容、当前 Mastery 和 Concept 重要性生成 3 道题。</p>
-          <button onClick={generate} disabled={busy} className={`${primaryButton} mt-6`}>{busy ? "AI 正在出题…" : "生成 Quiz"}</button>
+          <button onClick={generate} disabled={busy} className={`${primaryButton} mt-6`}>{busy ? "正在出题…" : "生成 3 道自测题"}</button>
         </Card>
       ) : (
         <form onSubmit={submit} className="space-y-5">
           {quiz.questions.map((question, index) => (
             <Card key={question.id}>
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-700"><span>Question {index + 1}</span><span className="text-slate-300">/</span><span>{question.question_type}</span></div>
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-700"><span>第 {index + 1} 题</span><span className="text-slate-300">/</span><span>{questionTypes[question.question_type] ?? question.question_type}</span></div>
               <h2 className="mt-3 text-lg font-medium leading-7 text-slate-950">{question.prompt}</h2>
               <textarea value={answers[question.id] ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} rows={5} required placeholder="用自己的话回答…" className="mt-5 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 outline-none transition focus:border-blue-500" />
             </Card>
           ))}
-          <button type="submit" disabled={busy || !complete} className={primaryButton}>{busy ? "AI 正在评估…" : "提交全部答案"}</button>
+          <button type="submit" disabled={busy || !complete} className={primaryButton}>{busy ? "正在评分…" : "提交全部答案"}</button>
         </form>
       )}
     </div>

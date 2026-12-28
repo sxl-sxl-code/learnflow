@@ -132,7 +132,7 @@ def test_upgrade_existing_schema_preserves_user_rows():
         with Session(engine) as db:
             assert db.get(User,"upgrade-preserved-user").display_name=="Preserve me"
             assert db.scalar(select(func.count(WorkflowRun.id)))==0
-            assert db.scalar(text("SELECT version_num FROM alembic_version"))=="0012_discovery_profiles"
+            assert db.scalar(text("SELECT version_num FROM alembic_version"))=="0013_research_skills"
             assert db.scalar(text("SELECT count(*) FROM user_integrations")) == 0
             from app.models import AgentRun
             assert db.scalar(select(func.count(AgentRun.id)))==0

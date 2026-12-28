@@ -48,14 +48,14 @@ export default function AuthPage() {
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <PageHeader eyebrow="Account" title="LearnFlow 账户" description="登录后即可检索文献、追踪研究热点，保存个人论文与阅读笔记。" />
+      <PageHeader title="我的账户" />
       {error && <ErrorBanner message={error} />}
       {authenticated ? (
         <Card>
           <p className="font-medium text-slate-900">当前设备已登录</p>
-          <p className="mt-2 text-sm text-slate-500">退出会清除本地 token、学习 Session 和 Quiz 缓存。</p>
+          <p className="mt-2 text-sm text-slate-500">退出将清除本机的登录信息、学习和自测缓存。</p>
           <div className="mt-5 flex flex-wrap gap-3">
-            <Link href="/settings" className={primaryButton}>管理 API 设置</Link>
+            <Link href="/settings" className={primaryButton}>API 设置</Link>
             <button type="button" onClick={logout} className={secondaryButton}>退出登录</button>
           </div>
         </Card>
@@ -67,7 +67,7 @@ export default function AuthPage() {
           </div>
           <form onSubmit={submit} className="space-y-4">
             {mode === "register" && <label className="block"><span className="text-sm font-medium">显示名称</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required maxLength={120} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" /></label>}
-            <label className="block"><span className="text-sm font-medium">Email</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" /></label>
+            <label className="block"><span className="text-sm font-medium">邮箱</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" /></label>
             <label className="block"><span className="text-sm font-medium">密码</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" /></label>
             <button type="submit" disabled={busy} className={primaryButton}>{busy ? "处理中…" : mode === "login" ? "登录" : "创建账户"}</button>
           </form>

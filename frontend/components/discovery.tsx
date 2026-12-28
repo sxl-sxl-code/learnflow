@@ -1,4 +1,6 @@
 "use client";
+import { MathText } from "@/components/math-text";
+import { useFolders } from "@/components/folders";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -28,6 +30,7 @@ type Feed = {
 const examples = ["diffusion models", "large language models", "graph neural networks"];
 
 export function Discovery({ update, legacy }: { update: (item: Entry) => void; legacy: string[] }) {
+  const { choose: chooseFolder } = useFolders();
   const [profile, setProfile] = useState<Profile>();
   const [input, setInput] = useState("");
   const [params] = useState(() => new URLSearchParams(window.location.search));
@@ -59,7 +62,7 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
     if (!profile) return;
     const controller = new AbortController();
     const { signal } = controller;
-    request<Feed>("/research/discovery?" + new URLSearchParams({ q, days }), { signal })
+    request<Feed>("/research/discovery?" + new URLSearchParams({ q, days, featured: "true" }), { signal })
       .then((data) => { if (!signal.aborted) setFeed(data); })
       .catch((e) => { if (!signal.aborted) setError(errorText(e)); });
     return () => controller.abort();
@@ -80,7 +83,11 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
     setError("");
     setPending(true);
     try {
-      if (action === "save") update(await research.save(value));
+      if (action === "save") {
+        const folder = await chooseFolder("收藏到");
+        if (folder === undefined) return;
+        update(await research.save(value, folder));
+      }
       else await research.preference(action, value);
       if (action === "clear" || action === "pause") {
         setSelected("");
@@ -117,11 +124,11 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
         <input className="field min-w-0 flex-auto rounded-full sm:w-56" aria-label="研究方向" maxLength={100}
           placeholder="输入中文或英文研究方向" value={input} onChange={(e) => setInput(e.target.value)} required />
         <Period days={days} setDays={(d) => { reset(); setDays(d); if (selected) window.history.replaceState(null, "", "/?" + new URLSearchParams({ q, days: d })); }} />
-        <button className={primaryButton} disabled={pending || !input.trim()}>发现论文</button>
+        <button className={primaryButton} disabled={pending || !input.trim()}>查找论文</button>
       </form>
       {profile && <>
         <div className="discovery-interests flex items-center gap-2 text-sm">
-          <span className="text-slate-500">{directions.length ? "我的方向" : "试试这些方向"}</span>
+          <span className="text-slate-500">{directions.length ? "我的方向" : "示例方向"}</span>
           {(directions.length ? directions : examples).map((name) =>
             <button key={name} disabled={pending} className="pill max-w-full break-all hover:bg-mint aria-pressed:bg-mint"
               aria-pressed={q === name} onClick={() => choose(name)}>{name}</button>)}
@@ -129,7 +136,7 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
         <details className="discovery-settings text-sm text-slate-600">
           <summary className="cursor-pointer">兴趣管理{profile.paused && " · 已暂停个性化"}</summary>
           <div className="discovery-options">
-          <p className="leading-6">保留近 30 天内最近 12 个检索方向。默认用最近搜索、关注方向或已收藏公开论文的题名短语查询 arXiv。阅读状态、笔记和划线会影响本地排序，笔记与上传内容不会发给 arXiv。暂停后仅使用主动选择、关注或示例方向。</p>
+          <p className="leading-6">保留近 30 天内最近 12 个检索方向。默认用最近搜索、关注方向或已收藏公开论文的题名短语查询 OpenAlex 和 arXiv。阅读状态、笔记和划线会影响本地排序，笔记与上传内容不会发给这两个平台。暂停后仅使用主动选择、关注或示例方向。</p>
           <div className="mt-3 flex flex-wrap gap-4">
             <button className="research-link" disabled={pending} onClick={() => act(profile.paused ? "resume" : "pause")}>{profile.paused ? "恢复个性化" : "暂停个性化"}</button>
             {!!profile.recent.length && <button className="research-link" disabled={pending} onClick={() => act("clear")}>清空搜索记录</button>}
@@ -151,7 +158,7 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
       <aside className="discovery-rankings">
         <Card className="ranking">
           <div className="ranking-heading">
-            <h3><span className="bg-sun" />研究热点榜</h3>
+            <h3><span className="bg-sun" />研究热点</h3>
             <span className="truncate text-xs text-slate-500" title={feed?.query}>arXiv · {feed?.query || q}</span>
           </div>
           {feed ? <>
@@ -180,25 +187,25 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
           {filter && <button className="pill" onClick={() => focus(filter)}>{filter} ×</button>}
           <span className="ml-auto text-xs text-slate-500">{visible.length} 篇未收藏</span>
         </div>
-        {!feed && <p role="status" className="pt-6 text-sm text-slate-500">{error ? "推荐暂不可用" : "正在加载 arXiv 论文…"}</p>}
+        {!feed && <p role="status" className="pt-6 text-sm text-slate-500">{error ? "推荐暂不可用" : "正在加载论文…"}</p>}
         {feed && <>
         {!visible.length && <p className="pt-6 text-sm leading-6 text-slate-600">{feed.current ? "符合条件的论文已收藏或已隐藏，可取消筛选或调整方向。" : "本期没有匹配论文，试试更短的英文关键词或扩大时间范围。"}</p>}
         {visible.slice(0, limit).map((p) => <article key={p.id} className="space-y-2 border-b border-slate-100 py-4 last:border-0">
-          <p className="text-xs text-slate-500">{p.date}　·　{p.topic || "arXiv"}</p>
-          <h4 className="font-semibold leading-6 [overflow-wrap:anywhere]"><a className="hover:text-blue-700" href={p.landing || undefined} target="_blank" rel="noreferrer">{p.title} ↗</a></h4>
+          <p className="text-xs text-slate-500">{p.date}　·　{p.source || "arXiv"}</p>
+          <h4 className="font-semibold leading-6 [overflow-wrap:anywhere]"><a className="hover:text-blue-700" href={p.landing || p.doi || undefined} target="_blank" rel="noreferrer"><MathText text={p.title} /> ↗</a></h4>
           <p className="truncate text-xs text-slate-500">{p.authors.join(", ")}</p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-teal-800">
             {p.matches.map((name) => <button className="rounded-lg bg-teal-50 px-2 py-1" onClick={() => focus(name)} key={name}>热点 · {name}</button>)}
             {p.related.length ? <span>兴趣匹配 · {p.related.join(" / ")}</span> : !p.matches.length && <span>方向匹配 · {feed.query}</span>}
           </div>
-          <details className="discovery-settings text-sm text-slate-600"><summary className="cursor-pointer">查看摘要</summary><p className="mt-2 leading-6 [overflow-wrap:anywhere]">{p.abstract}</p></details>
+          {p.abstract && <details className="discovery-settings text-sm text-slate-600"><summary className="cursor-pointer">查看摘要</summary><p className="mt-2 leading-6 [overflow-wrap:anywhere]"><MathText text={p.abstract} /></p></details>}
           <div className="flex items-center gap-4 text-sm">
-            <button className="research-link" disabled={pending} onClick={() => act("save", p.id)}>＋ 收藏到文献库</button>
-            <a className="research-link" target="_blank" rel="noreferrer" href={p.pdf || undefined}>PDF ↗</a>
+            <button className="research-link" disabled={pending} onClick={() => act("save", p.id)}>收藏到知识库</button>
+            {p.pdf && <a className="research-link" target="_blank" rel="noreferrer" href={p.pdf}>PDF ↗</a>}
             <button className="ml-auto text-slate-500" disabled={pending} onClick={() => act("hide", p.id)}>不感兴趣</button>
           </div>
         </article>)}
-        {visible.length > limit && <button className="research-link mt-4" onClick={() => setLimit(limit + 5)}>再看 5 篇 ↓</button>}
+        {visible.length > limit && <button className="research-link mt-4" onClick={() => setLimit(limit + 5)}>加载更多 ↓</button>}
         </>}
       </Card>
     </div>
@@ -223,7 +230,7 @@ function PublicationRanking({ q, days }: { q: string; days: string }) {
   const fallback = data?.provider === "crossref";
   return <Card className="ranking">
     <div className="ranking-heading">
-      <h3><span className="bg-aqua" />期刊与会议发文趋势</h3>
+      <h3><span className="bg-aqua" />刊会发文趋势</h3>
       {!!rows.length && <select className="rounded-lg bg-white/80 px-2 py-1 text-xs" aria-label="主题排序"
         value={sort} onChange={(e) => setSort(e.target.value)}>
         <option value="volume">按发文量</option>

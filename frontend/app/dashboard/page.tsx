@@ -54,32 +54,28 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader
-        eyebrow="Overview"
-        title="学习仪表盘"
-        description="查看当前知识掌握度、长期记忆和即将到期的复习任务。"
-        action={<Link href="/learn" className={primaryButton}>记录今日学习</Link>}
+      <PageHeader title="学习概览"
+        action={<Link href="/learn" className={primaryButton}>导入资料</Link>}
       />
       {error && <ErrorBanner message={`无法连接 FastAPI：${error}`} />}
       {loading ? (
         <Card className="animate-pulse py-16 text-center text-sm text-slate-400">正在加载学习状态…</Card>
       ) : !hasUser ? (
         <EmptyState
-          title="从第一条学习记录开始"
-          description="目前没有本地学习者信息。提交一段今日学习内容后，这里会显示 Mastery 和 Review。"
+          title="登录后查看学习进度"
           action={<Link href="/auth" className={primaryButton}>登录或注册</Link>}
         />
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Card><p className="text-sm text-slate-500">Concepts</p><p className="mt-3 text-3xl font-semibold">{mastery.length}</p></Card>
+            <Card><p className="text-sm text-slate-500">概念数</p><p className="mt-3 text-3xl font-semibold">{mastery.length}</p></Card>
             <Card><p className="text-sm text-slate-500">平均掌握度</p><p className="mt-3 text-3xl font-semibold">{Math.round(average * 100)}%</p></Card>
-            <Card><p className="text-sm text-slate-500">近期 Review</p><p className="mt-3 text-3xl font-semibold">{review.length}</p></Card>
+            <Card><p className="text-sm text-slate-500">近期复习</p><p className="mt-3 text-3xl font-semibold">{review.length}</p></Card>
           </div>
           <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
             <Card>
               <div className="flex items-center justify-between">
-                <h2 className="font-semibold">Concept Mastery</h2>
+                <h2 className="font-semibold">概念掌握度</h2>
                 <Link href="/memory" className="text-sm font-medium text-blue-700 hover:underline">查看全部</Link>
               </div>
               <div className="mt-5 space-y-5">
@@ -91,11 +87,11 @@ export default function DashboardPage() {
                     </div>
                     <ScoreBar value={item.mastery_score} />
                   </div>
-                )) : <p className="text-sm text-slate-500">完成一次 Quiz 后将显示掌握度。</p>}
+                )) : <p className="text-sm text-slate-500">完成自测后显示掌握度。</p>}
               </div>
             </Card>
             <Card>
-              <h2 className="font-semibold">接下来复习</h2>
+              <h2 className="font-semibold">复习计划</h2>
               <div className="mt-4 space-y-3">
                 {review.length ? review.slice(0, 4).map((item) => (
                   <div key={item.id} className="rounded-xl bg-slate-50 p-3">
@@ -111,10 +107,10 @@ export default function DashboardPage() {
           </div>
           <Card>
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold">Memory 状态</h2>
+              <h2 className="font-semibold">学习记忆</h2>
               <span className="text-sm text-slate-500">{memory.length} 条</span>
             </div>
-            <p className="mt-3 text-sm leading-6 text-slate-600">{memory[0]?.summary ?? "记录学习并完成 Quiz 后，系统会在这里沉淀长期学习状态。"}</p>
+            <p className="mt-3 text-sm leading-6 text-slate-600">{memory[0]?.summary ?? "完成自测后查看学习记忆。"}</p>
           </Card>
         </>
       )}
