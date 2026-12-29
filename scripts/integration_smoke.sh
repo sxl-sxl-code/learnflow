@@ -32,13 +32,13 @@ health=$(curl --fail --silent http://127.0.0.1:8010/api/v1/health)
 cors=$(curl --silent --include --request OPTIONS \
   --header 'Origin: http://localhost:3000' \
   --header 'Access-Control-Request-Method: POST' \
-  http://127.0.0.1:8010/api/v1/learning/sessions)
+  http://127.0.0.1:8010/api/v1/research/library)
 echo "$cors" | grep --ignore-case --quiet 'access-control-allow-origin: http://localhost:3000'
 
-for route in / /learn /quiz /memory; do
+for route in / /search /reader /library /ideas /review /chat /settings; do
   curl --fail --silent "http://127.0.0.1:3000$route" | grep --quiet 'LearnFlow'
 done
 
 echo "API health: $health"
 echo "CORS origin: ok"
-echo "Frontend routes: / /learn /quiz /memory ok"
+echo "Frontend routes: / /search /reader /library /ideas /review /chat /settings ok"

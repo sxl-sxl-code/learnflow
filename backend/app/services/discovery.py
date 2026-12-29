@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.models import Resource
 from app.models.entities import DiscoveryProfile
-from app.services import arxiv, bilingual, scholar
+from app.services import arxiv, bilingual, literature_sources as sources, scholar
 from app.services.concept_normalization import lock_owner
 
 STOP = set("""a an the and or of by in from with without is via for to at on into how through
@@ -141,35 +141,109 @@ def topics(current, previous, q):
     return rows
 
 
+async def source_sample(provider, query, start, end):
+    if provider == "arxiv":
+        return await sample(query, start, end)
+    if provider == "openalex":
+        clean = " ".join(re.sub(r"[,|:]", " ", query).split())
+        return await scholar.cached(filter=scholar.query_filter(clean) + scholar.dates(start, end),
+                                    per_page=100, select=scholar._FIELDS, sort="publication_date:desc")
+    return await scholar._cached_request(provider + "-sample", dict(q=query, start=start, end=end),
+                                         lambda: sources.fetch(provider, query, period=(start, end)))
+
+
+async def period_items(provider, query, start, end):
+    try:
+        request = source_sample(provider, query, start, end)
+        data = await request if provider == "arxiv" else await asyncio.wait_for(request, timeout=8)
+        return data["items"]
+    except HTTPException as exc:
+        return exc
+    except asyncio.TimeoutError:
+        return HTTPException(504, "数据源响应超时。")
+
+
+def merge_samples(groups):
+    papers, seen = [], set()
+    for provider, items in groups:
+        for paper in items:
+            keys = {("id", paper_key(paper["id"])), ("title", scholar.title_key(paper["title"]))}
+            if paper.get("doi"):
+                keys.add(("doi", paper["doi"].casefold().removeprefix("https://doi.org/")))
+            if not seen.intersection(keys):
+                papers.append(dict(paper, provider=provider))
+            seen.update(keys)
+    return papers
+
+
 async def discover(q, days, weights, saved, featured=False):
+    async for result in snapshots(q, days, weights, saved, featured, progressive=False):
+        return result
+
+
+async def snapshots(q, days, weights, saved, featured=False, *, progressive=True):
+    """Publish current samples independently of slower sources and previous windows."""
     start, end = scholar.window(days)
-    query = (await bilingual.english(q)).casefold()
-    published = []
-    if featured:
-        async def preprints():
-            try:
-                return await sample(query, start, end)
-            except HTTPException as exc:
-                return exc
-        now, published = await asyncio.gather(preprints(), featured_papers(query, days))
-        if isinstance(now, HTTPException):
-            if not published:
-                raise now
-            now = {"items": []}
-    else:
-        now = await sample(query, start, end)
     previous_start = start - timedelta(days=days)
-    prior = None
-    if now["items"]:
-        try:
-            prior = await sample(query, previous_start, start - timedelta(days=1))
-        except HTTPException:
-            pass
-    current = [phrases(p["title"]) for p in now["items"]]
-    before = [phrases(p["title"]) for p in prior["items"]] if prior else []
+    query = (await bilingual.english(q)).casefold()
+    providers = ["arxiv"] + [key for key in sources.TREND_SOURCES if sources.credentials.get().get(key)]
+    pending = {}
+    current, previous, venues, errors = {}, {}, {}, {}
+    for key in providers:
+        pending[asyncio.create_task(period_items(key, query, start, end))] = ("current", key)
+    if featured:
+        for kind in ("conference", "journal"):
+            pending[asyncio.create_task(featured_papers(query, days, kind))] = ("venue", kind)
+    try:
+        while pending:
+            done, _ = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            changed = False
+            for task in done:
+                phase, key = pending.pop(task)
+                items = task.result()
+                if phase == "venue":
+                    venues[key] = items
+                    changed |= bool(items)
+                elif phase == "previous":
+                    if not isinstance(items, HTTPException):
+                        previous[key] = items
+                elif isinstance(items, HTTPException):
+                    errors[key] = items
+                elif items:
+                    current[key] = items
+                    changed = True
+                    prior = period_items(key, query, previous_start, start - timedelta(days=1))
+                    pending[asyncio.create_task(prior)] = ("previous", key)
+            if pending and (not progressive or not changed):
+                continue
+            published = sorted(venues.get("conference", []) + venues.get("journal", []),
+                               key=lambda paper: paper["date"], reverse=True)
+            if not pending and len(errors) == len(providers) and not published:
+                raise errors["arxiv"]
+            # Provider priority and deduplication must not depend on arrival order.
+            active = {key: (current[key], previous.get(key)) for key in providers if key in current}
+            failed = [key for key in providers if key in errors]
+            result = rank(query, start, end, previous_start, weights, saved.copy(), published, active, failed)
+            if progressive:
+                result["partial"] = bool(pending)
+            yield result
+    finally:
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+
+
+def rank(query, start, end, previous_start, weights, saved, published, active, failed):
+    now = merge_samples((key, pair[0]) for key, pair in active.items())
+    # Compare only identical source sets, even if one previous window timed out.
+    comparable = bool(active) and all(pair[1] is not None for pair in active.values())
+    prior = merge_samples((key, pair[1]) for key, pair in active.items()) if comparable else []
+    current = [phrases(p["title"]) for p in now]
+    before = [phrases(p["title"]) for p in prior]
     hot = topics(current, before, query)
     ranked = []
-    candidates = published + now["items"]
+    candidates = published + now
     for i, p in enumerate(candidates):
         group = phrases(p["title"]) if i < len(published) else current[i - len(published)]
         keys = {paper_key(p["id"]), scholar.title_key(p["title"])}
@@ -190,11 +264,12 @@ async def discover(q, days, weights, saved, featured=False):
     ranked.sort(key=lambda pair: -pair[0])
     return dict(query=query, start=start, end=end, previous_start=previous_start,
                 previous_end=start - timedelta(days=1), current=len(current),
-                previous=len(before) if prior else None, topics=hot,
+                previous=len(before) if comparable else None, topics=hot,
+                sources=list(active), unavailable=failed,
                 papers=[p for _, p in ranked])
 
 
-async def featured_papers(query, days):
+async def featured_papers(query, days, kind):
     """Use exact venue identifiers, never infer prestige from title keywords."""
 
     # Nature, Science, Cell, Nature Communications, Nature Machine Intelligence,
@@ -205,13 +280,11 @@ async def featured_papers(query, days):
         return []
     start, end = scholar.window(days)
     base = scholar.query_filter(clean) + scholar.dates(start, end)
-    async def fetch(source):
-        try:
-            data = await scholar.cached(filter=base + ",primary_location.source." + source,
-                                        per_page=30, select=scholar._FIELDS, sort="publication_date:desc")
-            return [p for p in data["items"] if p.get("source") and
-                    str(start) <= (p.get("date") or "") <= str(end)]
-        except HTTPException:
-            return []
-    groups = await asyncio.gather(fetch("id:" + "|".join(scholar._CONFERENCES)), fetch("issn:" + journals))
-    return sorted(groups[0] + groups[1], key=lambda p: p["date"], reverse=True)
+    source = "id:" + "|".join(scholar._CONFERENCES) if kind == "conference" else "issn:" + journals
+    try:
+        data = await scholar.cached(filter=base + ",primary_location.source." + source,
+                                    per_page=30, select=scholar._FIELDS, sort="publication_date:desc")
+        return [p for p in data["items"] if p.get("source") and
+                str(start) <= (p.get("date") or "") <= str(end)]
+    except HTTPException:
+        return []

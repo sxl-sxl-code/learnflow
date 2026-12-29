@@ -1,5 +1,6 @@
 "use client";
 import { MathText } from "@/components/math-text";
+import { citations, type Citation } from "@/lib/citations";
 import { downloadReport } from "@/lib/export-report";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -70,23 +71,18 @@ export function AnalysisPanel({
     }
   }
   const draft = mode === "ideas" || mode === "review";
-  const selected = opened && report ? report.evidence[opened - 1] : undefined;
-  const used = [...new Set(report?.paragraphs.flatMap((p) => p.sources))];
+  const { paragraphs, articles } = report ? citations(report) : { paragraphs: [], articles: [] };
+  function open(ref: Citation) {
+    setOpened(opened === ref.number ? undefined : ref.number);
+    if (opened !== ref.number) jump?.(ref.passages[0]);
+  }
   function format() {
-    if (!report) return "";
-    const body = report.paragraphs
-      .map((p) => p.text + " " + p.sources.map((s) => "[" + s + "]").join(""))
-      .join("\n\n");
-    return (
-      body +
-      "\n\n" +
-      used
-        .map((n) => {
-          const e = report.evidence[n - 1];
-          return "[" + n + "] " + e.title + " · " + locationLabel(e);
-        })
-        .join("\n")
-    );
+    const body = paragraphs.map(p => p.text + " " + p.refs.map(r => "[" + r.number + "]").join("")).join("\n\n");
+    const sources = articles.map(article => [
+      article.title,
+      ...article.citations.map(ref => "[" + ref.number + "] " + ref.label),
+    ].join("\n")).join("\n\n");
+    return body + "\n\n" + sources;
   }
   return (
     <div className="min-w-0 space-y-4">
@@ -140,40 +136,40 @@ export function AnalysisPanel({
           <div className={draft ? "max-h-[60vh] space-y-4 overflow-y-auto break-words pr-3" : "space-y-4"}
             tabIndex={draft ? 0 : undefined}>
           {report.notice && <p className="text-sm text-amber-800">{report.notice}</p>}
-          {report.paragraphs.map((p, i) => (
+          {paragraphs.map((p, i) => (
             <div key={i}>
               <AnswerContent text={p.text} />
-              {p.sources.map((n) => (
-                <button
-                  className="pill mr-1 mt-2"
-                  key={n}
-                  onClick={() => {
-                    setOpened(n);
-                    jump?.(report.evidence[n - 1]);
-                  }}
-                >
-                  [{n}] {locationLabel(report.evidence[n - 1])}
-                </button>
-              ))}
+              <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-blue-700">
+                {p.refs.map(ref => (
+                  <button key={ref.number} className="py-1 hover:underline aria-expanded:font-bold"
+                    title={ref.passages[0].title + " · " + ref.label}
+                    aria-label={`引用 ${ref.number}，${ref.label}`} aria-expanded={opened === ref.number}
+                    onClick={() => open(ref)}>[{ref.number}]</button>
+                ))}
+              </div>
             </div>
           ))}
-          {selected && <Source passage={selected} jump={jump} />}
-          {!report.paragraphs.length &&
+          {!paragraphs.length &&
             report.evidence.map((p, index) => <Source key={p.id + "-" + index} passage={p} jump={jump} />)}
-          {report.paragraphs.length > 0 && (
+          {paragraphs.length > 0 && (
             <>
-              <div className="space-y-2 border-t border-slate-100 pt-3">
-                {used.map((n) => (
-                  <button
-                    className="block text-left text-xs leading-5 text-blue-700"
-                    key={n}
-                    onClick={() => {
-                      setOpened(n);
-                      jump?.(report.evidence[n - 1]);
-                    }}
-                  >
-                    [{n}] <MathText text={report.evidence[n - 1].title} /> · {locationLabel(report.evidence[n - 1])}
-                  </button>
+              <div className="space-y-3 border-t border-slate-100 pt-3">
+                {articles.map(article => (
+                  <section key={article.citations[0].number} className="space-y-1">
+                    <h4 className="break-words text-sm font-medium"><MathText text={article.title} /></h4>
+                    {article.citations.map(ref => (
+                      <div key={ref.number}>
+                        <button className="flex w-full items-baseline gap-2 py-1 text-left text-xs leading-5 text-blue-700 hover:underline"
+                          aria-expanded={opened === ref.number} onClick={() => open(ref)}>
+                          <span>[{ref.number}]</span><span className="break-words"><MathText text={ref.label} /></span>
+                          <span aria-hidden="true" className="ml-auto">{opened === ref.number ? "−" : "+"}</span>
+                        </button>
+                        {opened === ref.number && <div className="max-h-60 space-y-2 overflow-y-auto">
+                          {ref.passages.map((p, index) => <Source key={index} passage={p} jump={jump} compact />)}
+                        </div>}
+                      </div>
+                    ))}
+                  </section>
                 ))}
               </div>
               <div className="flex flex-wrap gap-4">
@@ -205,8 +201,8 @@ export function AnalysisPanel({
   );
 }
 
-function Source({ passage: p, jump }: { passage: Passage; jump?: (p: Passage) => void }) {
-  const label = p.title + " · " + locationLabel(p);
+function Source({ passage: p, jump, compact }: { compact?: boolean; passage: Passage; jump?: (p: Passage) => void }) {
+  const label = compact ? "查看原文" : p.title + " · " + (p.section || locationLabel(p));
   return (
     <div className="rounded-xl bg-slate-50 p-4 text-sm leading-6">
       {jump ? (
@@ -214,7 +210,7 @@ function Source({ passage: p, jump }: { passage: Passage; jump?: (p: Passage) =>
           <MathText text={label} />
         </button>
       ) : (
-        <Link className="research-link" href={"/reader?id=" + p.resource_id + "&unit=" + p.id}>
+        <Link className="research-link" href={"/reader?id=" + p.resource_id + "&unit=" + encodeURIComponent(p.section_id || p.id)}>
           <MathText text={label} /> ↗
         </Link>
       )}

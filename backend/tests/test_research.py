@@ -324,6 +324,8 @@ def test_source_and_year_filters_apply_before_pagination(monkeypatch):
         ) as c:
             assert (await c.get("venues?q=City")).status_code == 401
             app.dependency_overrides[get_current_user] = current_user
+            from app.api.research import source_credentials
+            app.dependency_overrides[source_credentials] = lambda: None
             options = (await c.get("venues?q=City&venue_type=journal")).json()
             assert options[0]["id"] == "S8" and calls[-1][1]["filter"] == "type:journal"
             assert (await c.get("venues?q=ICLR")).json()[0]["type"] == "conference"

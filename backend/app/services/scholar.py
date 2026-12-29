@@ -13,7 +13,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.config.settings import get_settings
-from app.services import arxiv, bilingual, crossref, venue_ranking
+from app.services import arxiv, bilingual, crossref, venue_ranking, literature_sources as sources
 
 
 _cache = OrderedDict()
@@ -45,10 +45,11 @@ def venue(source):
 
 async def _fetch(path, params):
     global _retry_at
-    if time.monotonic() < _retry_at:
+    personal = sources.credentials.get().get("openalex")
+    if not personal and time.monotonic() < _retry_at:
         raise HTTPException(429, "OpenAlex 处于限流等待期，请稍后再试。")
     headers = {}
-    key = get_settings().openalex_api_key
+    key = personal or get_settings().openalex_api_key
     if key:
         headers["Authorization"] = f"Bearer {key}"
     try:
@@ -62,7 +63,8 @@ async def _fetch(path, params):
             if response.status_code == 429:
                 delay = response.headers.get("Retry-After", "")
                 seconds = int(delay) if delay.isascii() and delay.isdigit() and len(delay) <= 8 else 60
-                _retry_at = max(_retry_at, time.monotonic() + min(max(seconds, 1), 86400))
+                if not personal:
+                    _retry_at = max(_retry_at, time.monotonic() + min(max(seconds, 1), 86400))
                 raise HTTPException(429, "OpenAlex 请求过多或当日额度已用完，请稍后再试。")
             if response.status_code in (401, 403):
                 raise HTTPException(503, "请检查后端 OpenAlex 密钥与额度。")
@@ -86,6 +88,11 @@ async def _crossref(**params):
 
 
 async def _cached_request(source, params, fetch):
+    provider = source.removesuffix("-sample")
+    if provider in sources.catalog.PAID:
+        if not sources.account.get() or not sources.credentials.get().get(provider):
+            raise HTTPException(422, "请先在设置的「文献数据源」中配置密钥。")
+        params = {**params, "_owner": sources.account.get()}
     key = (source, tuple(sorted(params.items())))
     # Simultaneous identical queries should consume one request, even across users.
     async with _locks.setdefault(key, asyncio.Lock()):
@@ -242,13 +249,19 @@ async def _recommended(page, *, filters=None, title_query="", **crossref_params)
 
 
 async def search(q, days, topic, order, page, year=None, venue_type=None, source_ids=None,
-                 provider=None, mode="auto", expand=False):
+                 provider=None, mode="auto", expand=False, fields=None):
     q = " ".join(unicodedata.normalize("NFKC", q).split())
     title = mode == "title" or (mode == "auto" and (
         len(q.split()) >= 5 or len(re.findall(r"[一-鿿]", q)) >= 12 or any(c in q for c in ':,"“《')
     ))
     identifier = arxiv.identifier(q) or re.match(r"(?i)^(?:https?://|10\.\d{4,9}/|doi:)", q)
     use_translation = expand and q and not title and not identifier and not topic and len(q) <= 200
+    if fields and provider not in (None, "openalex"):
+        raise HTTPException(422, "研究领域筛选仅支持 OpenAlex。")
+    if provider in sources.EXTRA:
+        if not q or days or year or topic or venue_type or source_ids:
+            raise HTTPException(422, "请输入检索词，并清除该数据源不支持的筛选。")
+        return await _cached_request(provider, dict(q=q, page=page), lambda: sources.fetch(provider, q, page))
     if provider == "arxiv":
         if days or year or topic or venue_type or source_ids:
             raise HTTPException(422, "arXiv 检索不支持刊会与时间筛选。")
@@ -263,7 +276,7 @@ async def search(q, days, topic, order, page, year=None, venue_type=None, source
 
     async def lookup(text, source):
         return await _search_published(text, days, topic, order, page, year, venue_type,
-                                       source_ids, source, title)
+                                       source_ids, source, title, fields)
 
     if not use_translation:
         return await lookup(q, provider)
@@ -307,12 +320,12 @@ def merge_pages(first, second, q, other, order):
             "total": max(first["total"], second["total"])}
 
 
-async def _search_published(q, days, topic, order, page, year, venue_type, source_ids, provider, title):
+async def _search_published(q, days, topic, order, page, year, venue_type, source_ids, provider, title, fields=None):
     doi = re.fullmatch(r"(?:https?://(?:dx\.)?doi\.org/)?(10\.\d{4,9}/[^\s,|]+)", q.strip(), re.I)
     if doi:
         filters = "doi:" + doi.group(1)
     else:
-        if not q.strip() and not source_ids:
+        if not q.strip() and not source_ids and not fields:
             raise HTTPException(422, "请输入关键词或选择具体刊会。")
         if re.search(r",\s*(?:type|filter|publication_year|is_retracted|primary_location\.source\.id):", q):
             raise HTTPException(422, "请勿在检索词中嵌入过滤条件。")
@@ -333,6 +346,8 @@ async def _search_published(q, days, topic, order, page, year, venue_type, sourc
             filters += dates(*window(days))
         if topic:
             filters += ",primary_topic.id:" + topic
+    if fields:
+        filters += ",primary_topic.field.id:" + fields
     sort = {"recent": "publication_date:desc", "cited": "cited_by_count:desc"}
     if provider != "crossref":
         try:
@@ -344,7 +359,7 @@ async def _search_published(q, days, topic, order, page, year, venue_type, sourc
             )
             return prioritize_title(result, q) if title else result
         except HTTPException as exc:
-            if exc.status_code not in _FALLBACK_STATUS:
+            if fields or provider == "openalex" or exc.status_code not in _FALLBACK_STATUS:
                 raise
     if doi:
         return await _crossref(doi=doi.group(1).lower())
@@ -364,11 +379,21 @@ async def get_paper(work_id):
     # Reuse the exact public abstract shown in a recent search, including when
     # OpenAlex is temporarily unavailable. Expired search entries are ignored.
     now = time.monotonic()
-    for expires, data in reversed(_cache.values()):
+    for (source, params), (expires, data) in reversed(_cache.items()):
+        provider = source.removesuffix("-sample")
+        if provider in sources.catalog.PAID and (not sources.credentials.get().get(provider)
+                                                or dict(params).get("_owner") != sources.account.get()):
+            continue
         if expires > now and isinstance(data, dict):
             for item in data.get("items", ()):
                 if item["id"] == work_id:
                     return item
+    if work_id[:2] in sources.PREFIX and work_id[2:3] == ":":
+        result = await sources.fetch(sources.PREFIX[work_id[:2]], code=work_id[3:])
+        for item in result["items"]:
+            if item["id"].lower() == work_id.lower():
+                return item
+        raise HTTPException(404, "未找到该条文献。")
     if work_id.startswith("AX:"):
         data = await _arxiv(q=work_id[3:])
         for item in data["items"]:

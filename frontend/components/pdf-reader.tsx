@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask, TextLayer } from "pdfjs-dist";
-import { research, errorText, locationLabel, type Entry, type Highlight, type Passage, type PdfAction } from "@/lib/research";
+import { research, errorText, type Entry, type Highlight, type Passage, type PdfAction } from "@/lib/research";
 import { highlightLines } from "@/lib/highlight-lines";
 import { ErrorBanner } from "./ui";
 import "./pdf-reader.css";
@@ -10,26 +10,11 @@ import "./pdf-reader.css";
 const colors = { yellow: "#facc15", green: "#4ade80", blue: "#60a5fa", pink: "#fb7185" };
 const names = { yellow: "黄色", green: "绿色", blue: "蓝色", pink: "粉色" };
 type Picked = { text: string; rects: Highlight["rects"]; x: number; y: number };
-type Destination = { page: number; position?: [number, number]; heading?: string };
+type Destination = { page: number; position: [number, number] };
 
 function reveal(box: HTMLDivElement, sheet: HTMLDivElement, target: Destination) {
-  if (target.position) {
-    const [x, y] = target.position;
-    box.scrollTo(x * sheet.offsetWidth - 36, y * sheet.offsetHeight - 48);
-    return;
-  }
-  box.scrollTo(0, 0);
-  const heading = target.heading?.split(" > ").pop();
-  if (!heading) return;
-  const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, "");
-  const needle = normalize(heading);
-  const spans = Array.from(sheet.querySelectorAll<HTMLElement>(".pdf-text span"));
-  const match = spans.find((span, i) => normalize(spans.slice(i, i + 6).map((s) => s.textContent).join("")).includes(needle)
-    && needle.startsWith(normalize(span.textContent || "")));
-  if (match) {
-    const rect = match.getBoundingClientRect(), bounds = box.getBoundingClientRect();
-    box.scrollBy(rect.left - bounds.left - 20, rect.top - bounds.top - 30);
-  }
+  const [x, y] = target.position;
+  box.scrollTo(x * sheet.offsetWidth - 36, y * sheet.offsetHeight - 48);
 }
 
 type Props = {
@@ -60,6 +45,7 @@ export function PdfReader({ item, source, page, units, setPage, update, ask, app
   const surface = useRef<HTMLDivElement>(null);
   const marks = item.metadata.pdf_highlights ?? [];
   const count = pdf?.numPages ?? 0;
+  const outline = units.flatMap(unit => unit.headings ?? []);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
@@ -308,9 +294,12 @@ export function PdfReader({ item, source, page, units, setPage, update, ask, app
         {drawer && <aside className="absolute inset-y-0 left-0 z-10 w-72 max-w-full overflow-y-auto border-r border-slate-200 bg-white p-3 text-sm shadow-lg">
           <div className="mb-3 flex justify-between font-semibold">{drawer === "contents" ? "论文目录" : "我的标注"}
             <button onClick={() => setDrawer(null)} aria-label="关闭侧栏">×</button></div>
-          {drawer === "contents" ? units.map((unit) => (
-            <button key={unit.id} className="block w-full rounded-lg p-2 text-left hover:bg-blue-50" onClick={() => go(unit.page || 1, {page: unit.page || 1, heading: unit.section || undefined})}>
-              {unit.section || unit.scope} <span className="text-xs text-slate-500">{locationLabel(unit)}</span>
+          {drawer === "contents" ? outline.map((heading, index) => (
+            <button key={index} className="flex w-full items-baseline gap-2 rounded-lg py-2 pr-2 text-left hover:bg-teal-50"
+              style={{ paddingLeft: 6 + Math.min(5, heading.level - 1) * 14 }}
+              onClick={() => go(heading.page, heading)}>
+              <span className={heading.level === 1 ? "break-words font-semibold" : "break-words"}>{heading.title}</span>
+              <span className="ml-auto shrink-0 text-xs tabular-nums text-slate-500" aria-label={`第 ${heading.page} 页`}>{heading.page}</span>
             </button>
           )) : marks.map((mark) => (
             <div key={mark.id} className="mb-3 border-l-4 pl-2" style={{borderColor:colors[mark.color]}}>
@@ -323,7 +312,7 @@ export function PdfReader({ item, source, page, units, setPage, update, ask, app
             </div>
           ))}
           {drawer === "marks" && !marks.length && <p>在原文中选中文字，点击颜色即可高亮。</p>}
-          {drawer === "contents" && !units.length && <p>暂无章节信息，可用页码跳转。</p>}
+          {drawer === "contents" && !outline.length && <p>未识别到章节</p>}
         </aside>}
       </div>
       <div className="flex flex-wrap justify-between gap-2 px-3 py-2 text-xs text-slate-500">

@@ -10,13 +10,16 @@ import { research, errorText, type Entry } from "@/lib/research";
 export function Workspace({
   children,
   guest,
+  progressive = false,
 }: {
+  progressive?: boolean;
   guest?: ReactNode;
-  children: (entries: Entry[], update: (item: Entry) => void, remove: (id: string) => void) => ReactNode;
+  children: (entries: Entry[], update: (item: Entry) => void, remove: (id: string) => void, loading: boolean) => ReactNode;
 }) {
   const [rows, setRows] = useState<Entry[]>();
   const [error, setError] = useState("");
   const [auth, setAuth] = useState(true);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     let active = true;
     const reset = (event: StorageEvent) => {
@@ -28,11 +31,18 @@ export function Workspace({
         setAuth(false);
         return;
       }
+      if (progressive) setRows([]);
       try {
         const list = await research.library();
-        if (active) setRows(list);
+        if (active) setRows(old => {
+          if (!old?.length) return list;
+          const updated = new Set(old.map(row => row.id));
+          return [...old, ...list.filter(row => !updated.has(row.id))];
+        });
       } catch (e) {
         if (active) setError(errorText(e));
+      } finally {
+        if (active) setLoading(false);
       }
     }
     void load();
@@ -40,7 +50,7 @@ export function Workspace({
       active = false;
       window.removeEventListener("storage", reset);
     };
-  }, []);
+  }, [progressive]);
   if (!auth)
     return guest ?? (
       <EmptyState
@@ -52,7 +62,7 @@ export function Workspace({
         }
       />
     );
-  if (error)
+  if (error && !progressive)
     return (
       <div className="space-y-4">
         <ErrorBanner message={error} />
@@ -67,12 +77,13 @@ export function Workspace({
         正在读取个人文献…
       </p>
     );
-  return <FolderProvider>{children(rows,
+  return <FolderProvider>{error && <ErrorBanner message={error} />}{children(rows,
     item => setRows(old => [item, ...(old ?? []).filter(r => r.id !== item.id)]),
     id => setRows(old => old?.filter(r => r.id !== id).map(r => {
       const reading = r.metadata.reading;
       return reading?.attached_pdf === id ? {...r, metadata: {...r.metadata, reading: {...reading, attached_pdf: null}}} : r;
-    }))
+    })),
+    loading || !!error,
   )}</FolderProvider>;
 }
 

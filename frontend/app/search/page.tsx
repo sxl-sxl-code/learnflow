@@ -1,4 +1,6 @@
 "use client";
+import { FieldPicker, fieldNames } from "@/components/field-picker";
+import { sourceLabels, type LiteratureSource } from "@/lib/research";
 import { MathText } from "@/components/math-text";
 import { useFolders } from "@/components/folders";
 import Link from "next/link";
@@ -83,7 +85,23 @@ export default function Search() {
     </div>
   );
 }
-function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }) {
+type ResultsProps = { rows: Entry[]; update: (r: Entry) => void };
+function Results(props: ResultsProps) {
+  const [initial, setInitial] = useState<LiteratureSource>();
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams(window.location.search);
+    research.defaults().then(data => {
+      const source = params.get("provider") || (["fields", "topic", "source_ids", "venue_type", "year", "days"].some(k => params.has(k))
+        ? "auto" : data.provider || "auto");
+      if (active) setInitial(Object.hasOwn(sourceLabels, source) ? source as LiteratureSource : "auto");
+    }).catch(() => { if (active) setInitial("auto"); });
+    return () => { active = false; };
+  }, []);
+  return initial ? <SearchForm {...props} initial={initial} /> : null;
+}
+
+function SearchForm({ rows, update, initial }: ResultsProps & { initial: LiteratureSource }) {
   const [params] = useState(() => new URLSearchParams(window.location.search));
   const [q, setQ] = useState(params.get("q") ?? "");
   const [days, setDays] = useState(params.get("days") ?? "");
@@ -99,10 +117,14 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
       .slice(0, 5)
       .map((id, i) => ({ id, name: names[i] || id, type: types[i] || kind }));
   });
-  const [arxiv, setArxiv] = useState(params.get("provider") === "arxiv");
+  const [source, setSource] = useState(initial);
+  const arxiv = source === "arxiv";
+  const openalex = source === "auto" || source === "openalex";
+  const published = openalex || source === "crossref";
+  const [fields, setFields] = useState(() => [...new Set((params.get("fields") || "").split("|").filter(id => fieldNames.has(id)))]);
   const [bilingual, setBilingual] = useState(params.get("bilingual") !== "false");
   const [mode, setMode] = useState(params.get("mode") || "auto");
-  const [order, setOrder] = useState(params.get("order") ?? (arxiv ? "relevant" : "recommended"));
+  const [order, setOrder] = useState(params.get("order") ?? (published ? "recommended" : "relevant"));
   const [topic, setTopic] = useState(params.get("topic") ?? "");
   const [last, setLast] = useState<Record<string, string>>();
   const [lastVenues, setLastVenues] = useState<Venue[]>([]);
@@ -111,7 +133,12 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   async function submit(options: Record<string, string>, selected: Venue[]) {
-    options = { mode, bilingual: String(bilingual), ...options };
+    options = {
+      ...(source !== "auto" ? {provider: source} : {}),
+      ...(openalex && fields.length ? {fields: fields.join("|")} : {}),
+      ...(published || arxiv ? { mode, bilingual: String(bilingual) } : {}),
+      ...options,
+    };
     const urlParams = new URLSearchParams(options);
     for (const v of selected) {
       urlParams.append("source_name", v.name);
@@ -141,7 +168,11 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
     }
   }
   function run(query = q, filter = topic, page = "1", pinned = false, sort = order) {
-    if ((!query.trim() && !venues.length) || busy) return;
+    if ((!query.trim() && !venues.length && !fields.length) || busy) return;
+    if (!published && !arxiv) {
+      if (query.trim()) void submit({ q: query.trim(), page, order: "relevant" }, []);
+      return;
+    }
     if (arxiv) {
       if (query.trim()) void submit({ q: query.trim(), provider: "arxiv", order: sort, page }, []);
       return;
@@ -181,7 +212,7 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
     );
   }
   useEffect(() => {
-    if (q || venues.length) {
+    if (q || venues.length || fields.length) {
       const timer = window.setTimeout(() => run(q, topic, params.get("page") || "1", params.get("provider") === "crossref"), 0);
       return () => window.clearTimeout(timer);
     }
@@ -203,28 +234,30 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
   return (
     <>
       <Card className="space-y-4">
-        <div className="flex flex-wrap gap-2" aria-label="文献来源">
-          {[false, true].map((preprint) => (
-            <button key={String(preprint)} type="button" aria-pressed={arxiv === preprint}
-              className={arxiv === preprint ? primaryButton : secondaryButton}
-              disabled={busy} onClick={() => {
-                if (arxiv === preprint) return;
-                setArxiv(preprint);
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm">数据源
+            <select className="field max-w-48" aria-label="数据源" disabled={busy} value={source}
+              onChange={e => {
+                const next = e.target.value as LiteratureSource;
+                setSource(next);
                 setResult(undefined);
                 setError("");
-                setOrder(preprint ? "relevant" : "recommended");
-                setTopic("");
-                setVenues([]);
-                setVenueText("");
-                setDays("");
-                setYear("");
-                setKind("");
-                window.history.replaceState(null, "", preprint ? "/search?provider=arxiv" : "/search");
+                setOrder(["auto", "openalex", "crossref"].includes(next) ? "recommended" : "relevant");
+                setTopic(""); setVenues([]); setVenueText(""); setDays(""); setYear(""); setKind("");
+                if (!["auto", "openalex"].includes(next)) setFields([]);
+                window.history.replaceState(null, "", "/search?provider=" + next);
               }}>
-              {preprint ? "arXiv 预印本" : "期刊与会议"}
-            </button>
-          ))}
+              {Object.entries(sourceLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+          {openalex && <FieldPicker value={fields} disabled={busy} change={ids => { setFields(ids); setResult(undefined); }} />}
+          <Link className="research-link ml-auto" href="/settings#sources">配置数据源</Link>
         </div>
+        {openalex && fields.length > 0 && <div className="flex flex-wrap gap-2">
+          {fields.map(id => <button key={id} className="pill" disabled={busy} onClick={() => {
+            setFields(fields.filter(f => f !== id)); setResult(undefined);
+          }}>{fieldNames.get(id)} ×</button>)}
+        </div>}
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -238,12 +271,13 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
               aria-label="检索词"
               maxLength={600}
               value={q}
-              placeholder={arxiv ? "关键词、标题、arXiv 编号或链接" : "关键词、完整论文标题或 DOI"}
+              placeholder={!published && !arxiv ? "输入检索词" : arxiv ? "关键词、标题、arXiv 编号或链接" : "关键词、完整论文标题或 DOI"}
               onChange={(e) => {
                 setQ(e.target.value);
                 setTopic("");
               }}
             />
+            {(published || arxiv) && <>
             <select className="field" aria-label="检索方式" value={mode} onChange={(e) => setMode(e.target.value)}>
               <option value="auto">自动识别</option>
               <option value="title">论文标题</option>
@@ -264,21 +298,22 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
               <option value="recent">{arxiv ? "最新提交" : "最新发表"}</option>
               {!arxiv && <option value="cited">被引最多</option>}
             </select>
+            </>}
             <button
-              disabled={busy || (!q.trim() && !venues.length) || !!venueText.trim()}
+              disabled={busy || (!q.trim() && !venues.length && !fields.length) || !!venueText.trim()}
               className={primaryButton}
             >
               检索
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+          {(published || arxiv) && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
             <label className="flex items-center gap-2 text-sm text-slate-800">
               <input type="checkbox" checked={bilingual} disabled={busy || mode === "title"}
                 onChange={(e) => setBilingual(e.target.checked)} />
               中英双语检索
             </label>
-          </div>
-          {!arxiv && <>
+          </div>}
+          {published && <>
           <div className="flex flex-wrap gap-2">
             <select
               className="field"
@@ -327,6 +362,7 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
                 setError("");
                 setMode("auto");
                 setBilingual(true);
+                setFields([]);
                 setOrder("recommended");
                 setResult(undefined);
                 window.history.replaceState(null, "", "/search");
@@ -335,13 +371,13 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
               清空筛选
             </button>
           </div>
-          <VenuePicker
+          {openalex && <VenuePicker
             kind={kind}
             text={venueText}
             setText={setVenueText}
             selected={venues}
             setSelected={setVenues}
-          />
+          />}
           </>}
         </form>
         {topic ? (
@@ -376,7 +412,7 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
             </div>
           )}
           {result.translation_failed && <p className="text-sm text-amber-800">未获得可用译词，本次仅检索原词。</p>}
-          {result.provider === "crossref" && (
+          {result.provider === "crossref" && source === "auto" && (
             <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
               本次使用备用来源 Crossref。收录范围、排序和被引量与 OpenAlex 有差异，部分题录缺少摘要。翻页将继续使用 Crossref。
             </p>
@@ -398,6 +434,7 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
           <div className="flex flex-wrap justify-between gap-2 text-sm text-slate-600">
             <span className="break-all">
               {[
+                sourceLabels[(last.provider || "openalex") as LiteratureSource],
                 last.q,
                 last.year,
                 last.days && "近 " + last.days + " 天",
@@ -408,7 +445,7 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
                 .join(" · ")}{" "}
               · {result.query_totals ? "本页 " + result.items.length : result.total} 条结果 · 第 {last.page} 页
             </span>
-            {!arxiv && last.q && !last.q.includes("/") && !/[,：:，]/.test(last.q) && (
+            {published && last.q && !last.q.includes("/") && !/[,：:，]/.test(last.q) && (
               <Link
                 href={"/?" + new URLSearchParams({ q: last.q, days: last.days || "90" })}
                 className="research-link"
@@ -484,9 +521,11 @@ function Results({ rows, update }: { rows: Entry[]; update: (r: Entry) => void }
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 whitespace-nowrap">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <ScholarLink title={p.title} />
-                    {p.provider === "arxiv" && p.landing?.startsWith("https://arxiv.org/abs/") ? (
+                    {p.provider && !["auto","arxiv","openalex","crossref"].includes(p.provider) && p.landing?.startsWith("https://") ? (
+                      <a href={p.landing} rel="noreferrer" target="_blank" className="research-link">{sourceLabels[p.provider]} ↗</a>
+                    ) : p.provider === "arxiv" && p.landing?.startsWith("https://arxiv.org/abs/") ? (
                       <a href={p.landing} rel="noreferrer" target="_blank" className="research-link">arXiv {p.id.slice(3)} ↗</a>
                     ) : p.provider === "crossref" && p.doi?.startsWith("https://doi.org/") ? (
                       <a href={p.doi} rel="noreferrer" target="_blank" className="research-link">DOI ↗</a>

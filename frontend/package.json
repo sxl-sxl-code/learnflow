@@ -8,12 +8,10 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:graph": "node --test tests/concept-graph.test.cjs",
     "prebuild": "node pdf-assets.mjs",
     "predev": "node pdf-assets.mjs"
   },
   "dependencies": {
-    "@antv/g6": "5.1.1",
     "docx": "^9.21.0",
     "katex": "^0.19.4",
     "next": "16.3.1",

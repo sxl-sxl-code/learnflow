@@ -13,12 +13,13 @@ from app.db.session import get_db
 from app.models import User, UserIntegration
 from app.security.auth import get_current_user
 from app.llm.endpoints import Provider, PROVIDERS, allowed_endpoints, model_list_request
+from app.services import literature_sources
 from app.services.integrations import (
     active_model, cipher, decrypt, encrypt, personal_endpoint, select_model, unpack,
 )
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
-Service = Provider | Literal["github", "zotero"]
+Service = Provider | Literal["github", "zotero", "openalex", "semantic", "pubmed", "serper", "wos", "wanfang"]
 
 
 class Credentials(BaseModel):
@@ -93,6 +94,8 @@ async def status(request: Request, response: Response, db: Session = Depends(get
         "services": {
             **{name: {"saved": name in saved, "default": settings.llm_configured and settings.llm_provider == name}
                for name in PROVIDERS},
+            **{name: {"saved": name in saved, "default": name == "openalex" and bool(settings.openalex_api_key)}
+               for name in literature_sources.KEYED},
             "github": {"saved": "github" in saved, "default": bool(settings.github_token)},
             "zotero": {"saved": "zotero" in saved, "default": zotero_default,
                        "library_id": saved["zotero"].library_id if "zotero" in saved else None},
@@ -168,7 +171,9 @@ async def test_connection(service: Service, payload: Credentials | None = None,
     models = []
     try:
         async with httpx.AsyncClient(timeout=8) as client:
-            if service == "zotero":
+            if service in literature_sources.KEYED:
+                await literature_sources.test_key(client, service, secret)
+            elif service == "zotero":
                 await items(client, library_id, secret, limit=1)
             else:
                 if service == "github":

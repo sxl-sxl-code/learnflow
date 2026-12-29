@@ -11,7 +11,7 @@ import { storage } from "@/lib/storage";
 
 export default function Home() {
   return (
-    <Workspace guest={<Welcome />}>{(rows, update) => <Explorer rows={rows} update={update} />}</Workspace>
+    <Workspace progressive guest={<Welcome />}>{(rows, update, _, loading) => <Explorer rows={rows} update={update} loading={loading} />}</Workspace>
   );
 }
 
@@ -66,7 +66,7 @@ function Welcome() {
   );
 }
 
-function Explorer({ rows, update }: { rows: Entry[]; update: (item: Entry) => void }) {
+function Explorer({ rows, update, loading }: { loading: boolean; rows: Entry[]; update: (item: Entry) => void }) {
   const key = "learnflow.interests." + storage.getUserId();
   const [interests] = useState<string[]>(() => {
     try {
@@ -100,7 +100,7 @@ function Explorer({ rows, update }: { rows: Entry[]; update: (item: Entry) => vo
                 <span className="truncate"><MathText text={r.title} /></span>
               </Link>
             ))}
-          {!rows.length && (
+          {!loading && !rows.length && (
             <p className="mt-4 text-sm text-slate-500">
               从检索结果收藏第一篇，或{" "}
               <Link className="research-link" href="/reader">

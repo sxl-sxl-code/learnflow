@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { Card, EmptyState, ErrorBanner, PageHeader, primaryButton, secondaryButton } from "@/components/ui";
 import { ApiError, request } from "@/lib/api";
+import { research, sourceLabels, type LiteratureSource } from "@/lib/research";
 import { storage } from "@/lib/storage";
 
 const services = {
@@ -33,9 +34,33 @@ const services = {
     description: "选择支持 OpenAI Chat Completions 的服务。请使用对应地址的专用密钥，资料会发送到此地址。",
     link: "", help: "",
   },
+  openalex: {
+    name: "OpenAlex", field: "API Key", logo: "OA", color: "bg-teal-50 text-teal-800",
+    description: "跨学科论文、学科筛选与引用", link: "https://openalex.org/settings/api", help: "获取密钥",
+  },
+  semantic: {
+    name: "Semantic Scholar", field: "API Key", logo: "S", color: "bg-blue-50 text-blue-800",
+    description: "学术论文与引用", link: "https://www.semanticscholar.org/product/api", help: "申请密钥",
+  },
+  pubmed: {
+    name: "PubMed", field: "NCBI API Key", logo: "P", color: "bg-indigo-50 text-indigo-800",
+    description: "生物医学与临床文献", link: "https://www.ncbi.nlm.nih.gov/account/settings/", help: "获取密钥",
+  },
+  serper: {
+    name: "Google Scholar（Serper）", field: "Serper API Key", logo: "G", color: "bg-blue-50 text-blue-800",
+    description: "连接测试、检索和热搜榜会使用 Serper 额度。", link: "https://serper.dev/api-key", help: "获取密钥",
+  },
+  wos: {
+    name: "Web of Science Starter", field: "Clarivate API Key", logo: "W", color: "bg-indigo-50 text-indigo-800",
+    description: "连接测试、检索和热搜榜会使用授权额度。", link: "https://developer.clarivate.com/apis/wos-starter", help: "申请密钥",
+  },
+  wanfang: {
+    name: "万方数据", field: "万方 AppKey", logo: "万", color: "bg-teal-50 text-teal-800",
+    description: "期刊、学位论文与会议论文", link: "https://www.wanfangdata.com.cn/", help: "万方数据",
+  },
   github: {
     name: "GitHub", field: "Personal Access Token", logo: "GH", color: "bg-slate-900 text-white",
-    description: "从「资料导入」读取 GitHub 仓库。建议只授予所需仓库的 Contents 只读权限。",
+    description: "导入私有仓库中的科研技能，仅需 Contents 只读权限。",
     link: "https://github.com/settings/personal-access-tokens", help: "创建访问令牌",
   },
   zotero: {
@@ -71,7 +96,7 @@ function ConnectionCard({ service, settings, userId, onChange, onExpired }: {
 }) {
   const info = services[service];
   const current = settings.services[service];
-  const profile = service !== "github" && service !== "zotero" ? settings.profiles[service] : null;
+  const profile = providers.includes(service as Provider) ? settings.profiles[service as Provider] : null;
   const [model, setModel] = useState(profile?.model ?? "");
   const [models, setModels] = useState<string[]>([]);
   const [baseUrl, setBaseUrl] = useState(profile?.base_url || settings.custom_urls[0] || "");
@@ -201,6 +226,65 @@ function ConnectionCard({ service, settings, userId, onChange, onExpired }: {
   );
 }
 
+const sources = ["openalex", "semantic", "pubmed", "serper", "wos", "wanfang"] as const;
+const publicSources = ["arxiv", "crossref", "datacite", "paperhub", "nssd", "yiigle"] as const;
+function SourceSettings({settings, userId, refresh, expired}: {
+  settings: Settings; userId: string; refresh: () => Promise<void>; expired: () => void;
+}) {
+  const [source, setSource] = useState<LiteratureSource>();
+  const [editing, setEditing] = useState<typeof sources[number]>();
+  useEffect(() => {
+    if (editing) document.getElementById(editing)?.scrollIntoView({ block: "nearest" });
+  }, [editing]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    if (window.location.hash === "#sources") document.getElementById("sources")?.scrollIntoView();
+    research.defaults().then(data => { if (live) setSource(data.provider || "auto"); })
+      .catch(() => { if (live) setError("无法读取默认数据源。"); });
+    return () => { live = false; };
+  }, []);
+  return <section id="sources" className="scroll-mt-6 space-y-3">
+    <Card className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">文献数据源</h2>
+        <label className="flex max-w-full flex-wrap items-center gap-2 text-sm">默认数据源
+          <select className="field max-w-full sm:max-w-64" value={source ?? "auto"} disabled={!source || busy}
+            onChange={async e => {
+              if (userId !== storage.getUserId()) return expired();
+              const next = e.target.value as LiteratureSource;
+              setBusy(true); setError("");
+              try { await research.setDefault(next); setSource(next); }
+              catch { setError("未能保存默认数据源。"); }
+              finally { setBusy(false); }
+            }}>
+            {Object.entries(sourceLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      {error && <ErrorBanner message={error} />}
+      <div className="grid gap-x-10 text-sm lg:grid-cols-2">
+        <div className="divide-y divide-slate-100">
+        {sources.map(key => <div key={key} className="flex flex-wrap items-center justify-between gap-2 py-3">
+          <span>{sourceLabels[key]}</span>
+          <button className="research-link" aria-expanded={editing === key}
+            aria-label={sourceLabels[key] + " 密钥"} onClick={() => setEditing(editing === key ? undefined : key)}>
+            {editing === key ? "收起" : settings.services[key]?.saved ? "管理密钥" : ["serper", "wos", "wanfang"].includes(key) ? "配置密钥" : "配置密钥（可选）"}
+          </button>
+        </div>)}
+        </div>
+        <div className="divide-y divide-slate-100 max-lg:border-t max-lg:border-slate-100">
+        {publicSources.map(key => <div key={key} className="flex flex-wrap justify-between gap-2 py-3">
+          <span>{sourceLabels[key]}</span><span>无需密钥</span>
+        </div>)}
+        </div>
+      </div>
+    </Card>
+    {editing && <ConnectionCard key={editing} service={editing} userId={userId} settings={settings} onExpired={expired} onChange={refresh} />}
+  </section>;
+}
+
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -282,6 +366,7 @@ export default function SettingsPage() {
           </button>)}
         </div>
       </Card>
+      <SourceSettings userId={userId} settings={settings} refresh={refresh} expired={() => setLogin(true)} />
       {([provider, "github", "zotero"] as Service[]).map((service) => (
         <ConnectionCard key={service} service={service} userId={userId} settings={settings}
           onExpired={() => setLogin(true)} onChange={refresh} />

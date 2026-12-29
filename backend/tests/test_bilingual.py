@@ -21,7 +21,7 @@ def test_dictionary_and_home(monkeypatch):
 def test_dual_search_preserves_filters_and_pages(monkeypatch):
     calls = []
 
-    async def lookup(q, days, topic, order, page, year, venue, ids, provider, title):
+    async def lookup(q, days, topic, order, page, year, venue, ids, provider, title, fields=None):
         calls.append((q, days, topic, order, page, year, venue, ids, provider, title))
         return {"total": 21 if len(calls) == 1 else 51,
                 "items": [{"id": q, "doi": "https://doi.org/10.1000/abc", "citations": 1},

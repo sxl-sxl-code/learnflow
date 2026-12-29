@@ -263,3 +263,118 @@ def test_saved_claude_key_lists_models_using_native_auth_and_no_echo():
                 result = await client.post("/integrations/anthropic/test")
                 assert result.json() == {"ok": True, "models": ["claude-test"]}
     asyncio.run(scenario())
+
+
+def test_literature_keys_default_and_search_isolation(monkeypatch):
+    from app.services import scholar, literature_sources
+    from app.api.research import WorkRef
+    from app.retrieval.embedding import HashingEmbeddingProvider
+    monkeypatch.setattr("app.api.research.get_embedding_provider", HashingEmbeddingProvider)
+    scholar._cache.clear()
+    calls = []
+
+    async def scenario():
+        async with setup() as (db, client, headers):
+            send = httpx.AsyncClient.send
+
+            async def fake(self, request, **kwargs):
+                if request.url.host == "test":
+                    return await send(self, request, **kwargs)
+                calls.append(request)
+                if request.url.host == "api.openalex.org":
+                    data = {"results": [{"id": "https://openalex.org/W91", "title": "Study"}], "meta": {"count": 1}}
+                elif request.url.host == "api.semanticscholar.org":
+                    data = {"data": [{"paperId": "a" * 40, "title": "Study", "abstract": "Text"}], "total": 1}
+                elif request.url.host == "google.serper.dev":
+                    assert request.headers["x-api-key"] == "serper-personal"
+                    data = {"organic": [{"title": "Google result", "link": "https://example.org/gs", "snippet": "Summary"}]}
+                elif request.url.host == "api.clarivate.com":
+                    assert request.headers["X-ApiKey"] == "wos-personal"
+                    data = {"hits": [{"title": "WOS result", "uid": "WOS:1234"}], "metadata": {"total": 1}}
+                elif request.url.host == "api.wfdata.com":
+                    assert request.headers["X-Ca-AppKey"] == "wanfang-personal"
+                    data = {"documents": [{"resourceType": "Periodical", "Periodical": {
+                        "Title": {"listValue": {"values": [{"stringValue": "万方检索"}]}}, "Id": "example"}}]}
+                elif request.url.host == "www.ncpssd.cn":
+                    data = {"data": {"rows": [{"id": "1", "title": "人文"}], "total": 1}}
+                elif request.url.host == "www.yiigle.com":
+                    data = {"data": {"result": {"infos": [{"artTitle": "医学", "artId": 123}], "searchTotal": 1}}}
+                elif request.url.host == "raw.githubusercontent.com":
+                    data = ({"shards": [{"file": "shards/example.json"}]} if request.url.path.endswith("manifest.json")
+                            else {"papers": [{"title": "Evidence", "url": "https://example.org/hub", "year": 2026}]})
+                elif request.url.host == "api2.openreview.net":
+                    data = {"notes": [{"id": "new", "content": {"venue": {"value": "ICLR 2026 Poster"},
+                                                                "title": {"value": "Evidence poster"}}}]}
+                elif request.url.host == "api.datacite.org":
+                    data = {"data": [{"id": "10.5281/example", "attributes": {"titles": [{"title": "Data"}]}}],
+                            "meta": {"total": 1}}
+                elif request.url.host == "eutils.ncbi.nlm.nih.gov":
+                    if request.url.path.endswith("efetch.fcgi"):
+                        return httpx.Response(200, request=request, text=(
+                            "<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>123</PMID><Article>"
+                            "<ArticleTitle>Study</ArticleTitle><Abstract><AbstractText>Summary</AbstractText></Abstract>"
+                            "</Article></MedlineCitation></PubmedArticle></PubmedArticleSet>"))
+                    data = {"esearchresult": {"count": "1", "idlist": ["123"]}}
+                else:
+                    raise AssertionError(request.url.host)
+                return httpx.Response(200, request=request, json=data)
+
+            monkeypatch.setattr(httpx.AsyncClient, "send", fake)
+            client.headers.update(headers[0])
+            for name in literature_sources.KEYED:
+                path = "/integrations/" + name
+                secret = name + "-personal"
+                saved = await client.post(path, json={"secret": secret})
+                assert saved.status_code == 200 and secret not in saved.text
+                assert secret not in db.get(UserIntegration, ("one", name)).ciphertext
+                assert (await client.post(path + "/test")).status_code == 200
+            assert (await client.post("/research/search-settings", json={"provider": "pubmed"})).status_code == 200
+            await client.post("/research/preferences", json={"action": "follow", "value": "AI"})
+            assert (await client.get("/research/search-settings")).json()["provider"] == "pubmed"
+            monkeypatch.setattr(literature_sources.catalog, "_hub_expiry", 0)
+            monkeypatch.setattr(literature_sources.catalog, "_hub_index", [])
+            paid = {}
+            for source in ("semantic", "pubmed", "datacite", "openalex", *literature_sources.catalog.SEARCH):
+                params = {"provider": source, "q": "evidence"}
+                if source == "openalex":
+                    params.update(fields="17|22", page=2)
+                response = await client.get("/research/search", params=params)
+                assert response.status_code == 200, response.text
+                assert "-personal" not in response.text
+                work = response.json()["items"][0]
+                WorkRef(work_id=work["id"])
+                if source in literature_sources.catalog.SEARCH:
+                    assert work["provider"] == source and work["landing"].startswith("https://")
+                    assert (await client.post("/research/search-settings", json={"provider": source})).status_code == 200
+                    if source == "paperhub":
+                        assert len(response.json()["items"]) == 2
+                    if source in literature_sources.catalog.PAID:
+                        paid[source] = work["id"]
+                    saved = await client.post("/research/library", json={"work_id": work["id"]})
+                    assert saved.status_code == 200, saved.text
+                else:
+                    assert (await scholar.get_paper(work["id"]))["title"] == work["title"]
+                if source == "openalex":
+                    assert "primary_topic.field.id:17|22" in calls[-1].url.params["filter"]
+                    assert calls[-1].headers["authorization"] == "Bearer openalex-personal"
+                if source == "semantic":
+                    assert calls[-1].headers["x-api-key"] == "semantic-personal"
+                if source == "pubmed":
+                    assert b"api_key=pubmed-personal" in calls[-1].content
+                if source == "datacite":
+                    assert "-personal" not in str(calls[-1].headers)
+            for query in ("fields=99", "fields=17%7Cbad", "provider=crossref&fields=17", "provider=unknown"):
+                assert (await client.get("/research/search?q=ai&" + query)).status_code == 422
+            client.headers.update(headers[1])
+            assert (await client.get("/research/search-settings")).json()["provider"] is None
+            assert not (await client.get("/integrations")).json()["services"]["semantic"]["saved"]
+            for source, work_id in paid.items():
+                assert (await client.get("/research/search", params={"provider": source, "q": "evidence"})).status_code == 422
+                assert (await client.post("/research/library", json={"work_id": work_id})).status_code == 404
+            await client.get("/research/search?provider=semantic&q=other")
+            assert "x-api-key" not in calls[-1].headers
+            assert not literature_sources.credentials.get()
+    try:
+        asyncio.run(scenario())
+    finally:
+        scholar._cache.clear()

@@ -1,16 +1,21 @@
 import asyncio
 import hashlib
+import json
+from contextlib import aclosing
 from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models.entities import DiscoveryProfile
-from app.models import ContentUnit, Resource, User
+from app.models import ContentUnit, Resource, User, UserIntegration
+from app.services import literature_sources as sources
+from app.services.integrations import decrypt
 from app.retrieval.embedding import embedding_space, get_embedding_provider
 from app.schemas.api import ResourceView
 from app.security.auth import get_current_user
@@ -23,17 +28,49 @@ from app.services.research_skill import MAX_INSTRUCTIONS, install, describe, per
 from app.services.relations import detach_unit_evidence
 from app.storage import get_object_storage
 
+async def source_credentials(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = db.scalars(select(UserIntegration).where(UserIntegration.user_id == user.id,
+                      UserIntegration.service.in_(sources.KEYED)))
+    token = sources.credentials.set({row.service: decrypt(row) for row in rows})
+    owner = sources.account.set(user.id)
+    try:
+        yield
+    finally:
+        sources.account.reset(owner)
+        sources.credentials.reset(token)
+
+
 router = APIRouter(prefix="/research", tags=["research"], dependencies=[Depends(get_current_user)])
+with_keys = [Depends(source_credentials)]
 Period = Literal["30", "90", "365"]
 VenueType = Literal["journal", "conference"]
 
 
-@router.get("/venues")
+class SearchDefaults(BaseModel):
+    provider: sources.Source | None = None
+
+
+@router.get("/search-settings")
+async def search_settings(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    row = db.get(DiscoveryProfile, user.id)
+    return {"provider": row.preferences.get("provider") if row else None}
+
+
+@router.post("/search-settings")
+async def save_search_settings(payload: SearchDefaults, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    lock_owner(db, user.id)
+    row = db.get(DiscoveryProfile, user.id)
+    db.merge(DiscoveryProfile(user_id=user.id, preferences={**(row.preferences if row else {}), "provider": payload.provider}))
+    db.commit()
+    return payload
+
+
+@router.get("/venues", dependencies=with_keys)
 async def venues(q: str = Query(min_length=1, max_length=150), venue_type: VenueType | None = None):
     return await scholar.venues(q, venue_type)
 
 
-@router.get("/search")
+@router.get("/search", dependencies=with_keys)
 async def search(
     q: str = Query("", max_length=600),
     days: Period | None = None,
@@ -43,14 +80,15 @@ async def search(
     topic: str | None = Query(None, pattern=r"^T\d{1,12}$"),
     order: Literal["recommended", "relevant", "recent", "cited"] = "relevant",
     page: int = Query(1, ge=1, le=100),
-    provider: Literal["crossref", "arxiv"] | None = None,
+    provider: sources.Source | None = None,
+    fields: str | None = Query(None, pattern=r"^(1[1-9]|2[0-9]|3[0-6])(\|(1[1-9]|2[0-9]|3[0-6])){0,25}$"),
     mode: Literal["auto", "title", "keywords"] = "auto",
     bilingual: bool = False,
 ):
-    return await scholar.search(q, int(days or 0), topic, order, page, year, venue_type, source_ids, provider, mode, bilingual)
+    return await scholar.search(q, int(days or 0), topic, order, page, year, venue_type, source_ids, provider, mode, bilingual, fields)
 
 
-@router.get("/trends")
+@router.get("/trends", dependencies=with_keys)
 async def trends(q: str = Query(min_length=1, max_length=200), days: Period = "90"):
     return await scholar.trends(q, int(days))
 
@@ -80,10 +118,10 @@ class Destination(BaseModel):
 
 
 class WorkRef(Destination):
-    work_id: str = Field(pattern=rf"({crossref.WORK_ID_PATTERN})|(^AX:{arxiv.IDENTIFIER}$)")
+    work_id: str = Field(pattern=rf"({crossref.WORK_ID_PATTERN})|({sources.EXTRA_ID})|(^AX:{arxiv.IDENTIFIER}$)")
 
 
-@router.post("/abstract-zh")
+@router.post("/abstract-zh", dependencies=with_keys)
 async def abstract_zh(payload: WorkRef, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return {"introduction": await chinese_abstract(payload.work_id, db, user.id)}
 
@@ -159,13 +197,13 @@ async def remove_paper(rid: str, db: Session = Depends(get_db), user: User = Dep
     return {"id": rid}
 
 
-@router.post("/library", response_model=ResourceView)
+@router.post("/library", response_model=ResourceView, dependencies=with_keys)
 async def bookmark(payload: WorkRef, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if payload.folder and payload.folder not in folders(db, user.id):
         raise HTTPException(422, "文件夹不存在。")
     paper = await scholar.get_paper(payload.work_id)
     source = paper["doi"] if paper.get("provider") == "crossref" else "https://openalex.org/" + paper["id"]
-    if paper.get("provider") == "arxiv":
+    if paper.get("provider") in (*sources.EXTRA, "arxiv"):
         source = paper["landing"]
     url = source if paper.get("provider") == "arxiv" else paper["doi"] or source
     text = (paper["title"] + "\n" + paper["abstract"]).strip()
@@ -382,9 +420,32 @@ async def profile(db: Session = Depends(get_db), user: User = Depends(get_curren
     return {**data, "directions": [{"q": q, "source": source} for q, source, _ in seeds]}
 
 
-@router.get("/discovery")
-async def feed(featured: bool = False, q: str = Query(min_length=1, max_length=200), days: Period = "30",
+@router.get("/discovery", dependencies=with_keys)
+async def feed(featured: bool = False, stream: bool = False, q: str = Query(min_length=1, max_length=200), days: Period = "30",
                db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _, weights, saved = discovery.interests(db, user.id, discovery.profile(db, user.id))
-    db.rollback()  # Release the connection while waiting for the two serialized requests.
-    return await discovery.discover(" ".join(q.split()), int(days), weights, saved, featured=featured)
+    db.rollback()
+    args = (" ".join(q.split()), int(days), weights, saved, featured)
+    if not stream:
+        return await discovery.discover(*args)
+
+    async def updates():
+        # Send large bibliographic fields once. Ranking and matches may change on every update.
+        seen = set()
+        try:
+            async with aclosing(discovery.snapshots(*args)) as results:
+                async for result in results:
+                    papers = []
+                    for paper in result["papers"]:
+                        keys = ("id", "matches", "related")
+                        if paper["id"] not in seen:
+                            seen.add(paper["id"])
+                            keys += ("title", "authors", "source", "provider", "date", "landing", "doi", "pdf", "abstract")
+                        papers.append({key: paper[key] for key in keys if key in paper})
+                    result["papers"] = papers
+                    yield json.dumps(result, default=str, ensure_ascii=False) + "\n"
+        except HTTPException as exc:
+            yield json.dumps({"error": exc.detail}, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(updates(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "private, no-store", "X-Accel-Buffering": "no"})

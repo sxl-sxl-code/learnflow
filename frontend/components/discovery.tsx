@@ -4,8 +4,8 @@ import { useFolders } from "@/components/folders";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { request } from "@/lib/api";
-import { research, errorText, type Entry, type Paper, type Radar } from "@/lib/research";
+import { request, requestResponse } from "@/lib/api";
+import { research, errorText, sourceLabels, type LiteratureSource, type Entry, type Paper, type Radar } from "@/lib/research";
 import { Card, ErrorBanner, primaryButton } from "./ui";
 import { Period } from "./research";
 
@@ -17,7 +17,10 @@ type Profile = {
   directions: { q: string; source: string }[];
 };
 type Feed = {
+  partial?: boolean;
   query: string;
+  sources: LiteratureSource[];
+  unavailable: LiteratureSource[];
   start: string;
   end: string;
   previous_start: string;
@@ -28,6 +31,41 @@ type Feed = {
   papers: (Paper & { matches: string[]; related: string[] })[];
 };
 const examples = ["diffusion models", "large language models", "graph neural networks"];
+
+async function loadFeed(q: string, days: string, signal: AbortSignal, display: (data: Feed) => void) {
+  const params = new URLSearchParams({ q, days, featured: "true", stream: "true" });
+  const response = await requestResponse("/research/discovery?" + params, { signal });
+  if (!response.body || !response.headers.get("content-type")?.includes("application/x-ndjson")) {
+    display(await response.json());
+    return;
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const papers = new Map<string, Feed["papers"][number]>();
+  let buffer = "";
+  try {
+    while (!signal.aborted) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const lines = (buffer + value).split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line) continue;
+        const data: Feed & { error?: string } = JSON.parse(line);
+        if (data.error) throw new Error(data.error);
+        data.papers = data.papers.map(update => {
+          const paper = { ...papers.get(update.id), ...update };
+          papers.set(update.id, paper);
+          return paper;
+        });
+        display(data);
+        if (!data.partial) return;
+      }
+    }
+    if (!signal.aborted) throw new Error("加载中断，请重试。");
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 export function Discovery({ update, legacy }: { update: (item: Entry) => void; legacy: string[] }) {
   const { choose: chooseFolder } = useFolders();
@@ -62,8 +100,7 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
     if (!profile) return;
     const controller = new AbortController();
     const { signal } = controller;
-    request<Feed>("/research/discovery?" + new URLSearchParams({ q, days, featured: "true" }), { signal })
-      .then((data) => { if (!signal.aborted) setFeed(data); })
+    loadFeed(q, days, signal, data => { if (!signal.aborted) setFeed(data); })
       .catch((e) => { if (!signal.aborted) setError(errorText(e)); });
     return () => controller.abort();
   }, [q, days, profile]);
@@ -136,7 +173,7 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
         <details className="discovery-settings text-sm text-slate-600">
           <summary className="cursor-pointer">兴趣管理{profile.paused && " · 已暂停个性化"}</summary>
           <div className="discovery-options">
-          <p className="leading-6">保留近 30 天内最近 12 个检索方向。默认用最近搜索、关注方向或已收藏公开论文的题名短语查询 OpenAlex 和 arXiv。阅读状态、笔记和划线会影响本地排序，笔记与上传内容不会发给这两个平台。暂停后仅使用主动选择、关注或示例方向。</p>
+          <p className="leading-6">保留近 30 天内最近 12 个检索方向。默认用最近搜索、关注方向或已收藏公开论文的题名短语查询 arXiv、OpenAlex 和已配置密钥的文献库。阅读状态、笔记和划线会影响本地排序，笔记与上传内容不会发给文献库。暂停后仅使用主动选择、关注或示例方向。</p>
           <div className="mt-3 flex flex-wrap gap-4">
             <button className="research-link" disabled={pending} onClick={() => act(profile.paused ? "resume" : "pause")}>{profile.paused ? "恢复个性化" : "暂停个性化"}</button>
             {!!profile.recent.length && <button className="research-link" disabled={pending} onClick={() => act("clear")}>清空搜索记录</button>}
@@ -158,10 +195,10 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
       <aside className="discovery-rankings">
         <Card className="ranking">
           <div className="ranking-heading">
-            <h3><span className="bg-sun" />研究热点</h3>
-            <span className="truncate text-xs text-slate-500" title={feed?.query}>arXiv · {feed?.query || q}</span>
+            <h3><span className="bg-sun" />研究热搜榜</h3>
+            <span className="truncate text-xs text-slate-500" title={feed?.sources?.map(key => sourceLabels[key]).join(" · ")}>{feed?.sources?.length ? feed.sources.map(key => sourceLabels[key]).join(" · ") : ""}</span>
           </div>
-          {feed ? <>
+          {feed && (!feed.partial || feed.current > 0) ? <>
         {/[一-鿿]/.test(feed.query) && <p className="text-xs text-amber-800">未获得英文译词，已使用原词。可手动输入英文方向。</p>}
         {feed.topics.length > 0 ? <table className="w-full text-right text-sm tabular-nums">
           <thead className="text-xs text-slate-500"><tr><th className="py-2 text-left">题名关键词</th><th>本期</th><th>上期</th><th>占比增幅</th></tr></thead>
@@ -171,13 +208,15 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
             <td>{t.current}</td><td>{t.previous ?? "—"}</td>
             <td className={(t.growth ?? 0) > 0 ? "text-emerald-700" : "text-slate-500"}>{t.growth === null ? "—" : (t.growth > 0 ? "+" : "") + t.growth + "%"}</td>
           </tr>)}</tbody>
-        </table> : <p className="py-5 text-sm">题名中还没有重复出现的相关短语，可尝试更宽泛的方向。</p>}
+        </table> : <p className="py-5 text-sm">{feed.partial ? "正在统计…" : "暂无重复关键词"}</p>}
           <details className="ranking-info">
             <summary>本期 {feed.current} 篇 · 上期 {feed.previous ?? "—"} 篇 · 统计说明</summary>
             {feed.start} 至 {feed.end}，对比 {feed.previous_start} 至 {feed.previous_end}。
-            每期取最近提交的最多 100 篇预印本，按题名命中篇数排序。任一期命中不足 5 篇时不显示占比增幅。点击关键词筛选推荐。
+            每库每期最多取 100 篇，去重后按题名命中篇数排名。两期均命中至少 5 篇时显示占比增幅。
+            <div>{feed.query} · {feed.sources?.map(key => sourceLabels[key]).join("、") || "暂无样本"}</div>
+            {!!feed.unavailable?.length && <div>暂不可用：{feed.unavailable.map(key => sourceLabels[key]).join("、")}</div>}
           </details>
-          </> : <p role="status">{error ? "热点暂不可用" : "正在比对两期预印本…"}</p>}
+          </> : <p role="status">{error ? "热点暂不可用" : "正在统计…"}</p>}
         </Card>
         {profile && <PublicationRanking key={q + ":" + days} q={q} days={days} />}
       </aside>
@@ -187,11 +226,11 @@ export function Discovery({ update, legacy }: { update: (item: Entry) => void; l
           {filter && <button className="pill" onClick={() => focus(filter)}>{filter} ×</button>}
           <span className="ml-auto text-xs text-slate-500">{visible.length} 篇未收藏</span>
         </div>
-        {!feed && <p role="status" className="pt-6 text-sm text-slate-500">{error ? "推荐暂不可用" : "正在加载论文…"}</p>}
+        {(!feed || (feed.partial && !feed.papers.length)) && <p role="status" className="pt-6 text-sm text-slate-500">{error ? "推荐暂不可用" : "正在加载论文…"}</p>}
         {feed && <>
-        {!visible.length && <p className="pt-6 text-sm leading-6 text-slate-600">{feed.current ? "符合条件的论文已收藏或已隐藏，可取消筛选或调整方向。" : "本期没有匹配论文，试试更短的英文关键词或扩大时间范围。"}</p>}
+        {!visible.length && (!feed.partial || feed.papers.length > 0) && <p className="pt-6 text-sm leading-6 text-slate-600">{feed.current ? "符合条件的论文已收藏或已隐藏，可取消筛选或调整方向。" : "本期没有匹配论文，试试更短的英文关键词或扩大时间范围。"}</p>}
         {visible.slice(0, limit).map((p) => <article key={p.id} className="space-y-2 border-b border-slate-100 py-4 last:border-0">
-          <p className="text-xs text-slate-500">{p.date}　·　{p.source || "arXiv"}</p>
+          <p className="text-xs text-slate-500">{p.date}　·　{p.source || sourceLabels[p.provider || "openalex"]}</p>
           <h4 className="font-semibold leading-6 [overflow-wrap:anywhere]"><a className="hover:text-blue-700" href={p.landing || p.doi || undefined} target="_blank" rel="noreferrer"><MathText text={p.title} /> ↗</a></h4>
           <p className="truncate text-xs text-slate-500">{p.authors.join(", ")}</p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-teal-800">

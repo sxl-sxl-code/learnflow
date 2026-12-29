@@ -9,6 +9,7 @@ import pymupdf
 
 from app.config.settings import get_settings
 from app.ingestion.base import ParsedUnit, SourceAdapter
+from app.ingestion.pdf_sections import reading_units
 
 
 class PDFParseError(ValueError):
@@ -67,6 +68,8 @@ def _parse_pdf(raw: bytes, *, reading=False) -> list[ParsedUnit]:
     try:
         if document.needs_pass:
             raise PDFParseError("暂不支持受密码保护的 PDF")
+        if reading:
+            return reading_units(document)
         blocks: list[_Block] = []
         sizes: list[float] = []
         for page_index, page in enumerate(document):
@@ -129,16 +132,9 @@ def _parse_pdf(raw: bytes, *, reading=False) -> list[ParsedUnit]:
             sections = [([], blocks)]
         units: list[ParsedUnit] = []
         for headings, section_blocks in sections:
-            if reading and headings:
-                units.append(ParsedUnit(
-                    text="\n\n".join(b.text for b in section_blocks), unit_type="section", hierarchy=headings,
-                    metadata={"page": section_blocks[0].page, "page_end": section_blocks[-1].page,
-                              "section": " > ".join(headings)},
-                ))
-                continue
             for page, blocks_on_page in groupby(section_blocks, key=lambda block: block.page):
                 text = "\n".join(block.text for block in blocks_on_page)
-                for chunk in ([text] if reading else _split_text(text, settings.pdf_chunk_size, settings.pdf_chunk_overlap)):
+                for chunk in _split_text(text, settings.pdf_chunk_size, settings.pdf_chunk_overlap):
                     units.append(ParsedUnit(
                         text=chunk, unit_type="section", hierarchy=headings,
                         metadata={"page": page, "page_end": page, "section": " > ".join(headings) or None},

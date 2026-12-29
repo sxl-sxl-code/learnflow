@@ -61,7 +61,6 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   gap: 3px;
   padding: 5px;
   overflow-x: auto;
-  scrollbar-width: none;
   background: #ffffff52;
   border-radius: 40px;
 }
@@ -85,25 +84,12 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   border: 1px solid #292a2f15;
   background: #ffffff50;
 }
-.tool-link::-webkit-details-marker { display: none; }
 .tools > a:last-child { background: linear-gradient(135deg, var(--color-mint), var(--color-aqua)); }
-.nav-link:hover, .tool-link:hover, details[open] .tool-link { background: white; }
-.masthead [aria-current], .tools > a:last-child[aria-current], .tool-link[data-active=true] {
+.nav-link:hover, .tool-link:hover { background: white; }
+.masthead [aria-current], .tools > a:last-child[aria-current] {
   color: white;
   background: var(--color-slate-900);
 }
-.tool-menu {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  width: 175px;
-  z-index: 40;
-  border-radius: 22px;
-  background: #fcfefd;
-  padding: 8px;
-  box-shadow: 0 14px 40px #20373b20;
-}
-.tool-menu a:hover:not([aria-current]) { background: var(--color-blue-50); }
 @media (min-width: 1120px) and (max-width: 1270px) {
   .nav-rail svg { display: none; }
 }
@@ -157,11 +143,11 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   display:grid; gap:14px; min-width:0; grid-template-columns:minmax(0,1fr);
 }
 .discovery-form { align-items:center; padding:14px 20px; gap:10px 20px; }
-.discovery-interests { overflow:auto; white-space:nowrap; scrollbar-width:thin; }
+.discovery-interests { overflow:auto; white-space:nowrap; }
 .discovery-interests > * { flex:none; }
 .discovery-interests .pill { display:block; overflow:hidden; text-overflow:ellipsis; }
 .discovery-options { padding-top:14px; }
-.ranking, .discovery-papers { padding:0 18px 14px; scrollbar-width:thin; }
+.ranking, .discovery-papers { padding:0 18px 14px; }
 .ranking { max-height:380px; overflow:auto; }
 .ranking-heading, #recommendations {
   display:flex; align-items:center; justify-content:space-between; gap:10px;
@@ -212,4 +198,19 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   .ranking th:first-child { width:42%; }
   .ranking th:last-child { width:24%; }
   .ranking-heading { gap:4px; }
+}
+
+/* Keep a stable gutter so scrolling never reflows a panel or rescales the PDF. */
+@media (forced-colors: none) {
+  @supports selector(::-webkit-scrollbar) {
+    *::-webkit-scrollbar { width: 7px; height: 7px; }
+    *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner,
+    *::-webkit-scrollbar-thumb { background: transparent; }
+    *::-webkit-scrollbar-button { display: none; }
+    [data-scrolling]::-webkit-scrollbar-thumb { background: #48656070; border-radius: 8px; }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+    [data-scrolling] { scrollbar-color: #48656070 transparent; }
+  }
 }

@@ -39,14 +39,5 @@ export function ErrorBanner({ message }: { message: string }) {
   return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{message}</div>;
 }
 
-export function ScoreBar({ value }: { value: number }) {
-  const safeValue = Math.max(0, Math.min(1, value));
-  return (
-    <div className="h-2 overflow-hidden rounded-full bg-slate-100" aria-label={`掌握度 ${Math.round(safeValue * 100)}%`}>
-      <div className="h-full rounded-full bg-aqua transition-all" style={{ width: `${safeValue * 100}%` }} />
-    </div>
-  );
-}
-
 export const primaryButton = "inline-flex items-center justify-center rounded-full bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50";
 export const secondaryButton = "inline-flex items-center justify-center rounded-full border border-slate-200 bg-white/70 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50";

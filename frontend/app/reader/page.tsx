@@ -97,8 +97,9 @@ function Desk({
   }
   const target = rows.find((r) => r.id === pdf) ?? item;
   function jump(p: Passage) {
-    setActive(p.id);
-    setPage(p.page ?? undefined);
+    const section = p.section_id || (p.id.startsWith("section:") ? p.id : undefined);
+    setActive(section ?? p.id);
+    setPage(section ? undefined : p.page ?? undefined);
     document.getElementById("reading-source")?.scrollIntoView({ block: "nearest" });
   }
   function choose(id: string) {
@@ -131,8 +132,8 @@ function Desk({
   }
   return (
     <div className="space-y-5">
-      <Link href="/library" className="research-link">
-        ← 个人知识库
+      <Link href={"/library?" + new URLSearchParams({ folder: item.metadata.folder || "" })} className="research-link break-all">
+        ← {item.metadata.folder || "未分类"}
       </Link>
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
@@ -143,7 +144,7 @@ function Desk({
           {paper && (paper.pdf || paper.doi || paper.landing || target.source_type === "pdf") && (
             <a
               className="research-link"
-              href={paper.provider === "arxiv" && paper.landing?.startsWith("https://arxiv.org/abs/") ? paper.landing : paper.provider === "crossref" && paper.doi?.startsWith("https://doi.org/") ? paper.doi : "https://openalex.org/" + paper.id}
+              href={paper.provider && !["auto","openalex","crossref"].includes(paper.provider) && paper.landing?.startsWith("https://") ? paper.landing : paper.provider === "crossref" && paper.doi?.startsWith("https://doi.org/") ? paper.doi : "https://openalex.org/" + paper.id}
               target="_blank"
               rel="noreferrer"
             >
@@ -377,14 +378,18 @@ function Document({
           ask={ask} append={append} update={update} />
       ) : (
         <>
-          {pdf && units.some((p) => p.section) && (
+          {pdf && units.some((p) => p.headings?.length) && (
             <select className="field w-full" aria-label="跳转到小节" value="" onChange={(e) => {
               const id = e.target.value;
               setFind("");
               requestAnimationFrame(() => document.getElementById("unit-" + id)?.scrollIntoView({block: "start"}));
             }}>
               <option disabled value="">跳转到小节…</option>
-              {units.map((p) => <option key={p.id} value={p.id}>{p.section || locationLabel(p)}</option>)}
+              {units.flatMap(p => p.headings?.map((heading, index) => (
+                <option key={p.id + ":" + index} value={p.id}>
+                  {"　".repeat(Math.min(5, heading.level - 1))}{heading.title}
+                </option>
+              )) ?? [])}
             </select>
           )}
           {pdf && (

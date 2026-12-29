@@ -14,33 +14,16 @@ const primary = [
   ["/chat", "科研对话", "M3 4h18v13H9l-6 4zM7 9h10M7 13h6"],
 ];
 const settings = ["/settings", "API 设置", "M14 13a6 6 0 1 0-3-3L3 18v3h4v-3h3v-3z M17 7h.01"];
-const other = [
-  ["/dashboard", "学习概览"],
-  ["/learn", "资料导入"],
-  ["/quiz", "自测练习"],
-  ["/memory", "学习记忆"],
-  ["/concept-map", "知识图谱"],
-];
-
 export function Nav() {
   const pathname = usePathname();
-  const menu = useRef<HTMLDetailsElement>(null);
   const rail = useRef<HTMLElement>(null);
   useEffect(() => {
-    const node = menu.current;
-    if (!node) return;
-    node.open = false;
     const bar = rail.current;
     const active = bar?.querySelector<HTMLElement>('[aria-current="page"]');
     if (bar && active) {
       bar.scrollLeft += active.getBoundingClientRect().left - bar.getBoundingClientRect().left
         - (bar.clientWidth - active.clientWidth) / 2;
     }
-    function outside(event: PointerEvent) {
-      if (node && !node.contains(event.target as Node)) node.open = false;
-    }
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
   }, [pathname]);
 
   function link([href, label, path]: string[], iconOnly = false) {
@@ -74,23 +57,6 @@ export function Nav() {
         {primary.map(item => link(item))}
       </nav>
       <div className="tools">
-        <details ref={menu} onKeyDown={e => {
-          if (e.key === "Escape") {
-            e.currentTarget.open = false;
-            e.currentTarget.querySelector("summary")?.focus();
-          }
-        }}>
-          <summary className="tool-link" aria-label="学习工具" title="学习工具"
-            data-active={other.some(([href]) => href === pathname)}>
-            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-              {[1, 12].map(x => [1, 12].map(y => <rect x={x} y={y} width="7" height="7" rx="2" key={x+"-"+y}/>))}
-            </svg>
-          </summary>
-          <div className="tool-menu" onClick={() => { if (menu.current) menu.current.open = false; }}>
-            <p className="px-3 py-2 text-xs text-slate-500">学习工具</p>
-            {other.map(item => link(item))}
-          </div>
-        </details>
         {link(settings, true)}
         {link(["/auth", "我的账户", "M3 21a9 9 0 0 1 18 0M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0"], true)}
       </div>

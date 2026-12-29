@@ -123,6 +123,7 @@ def test_pdf_selection_verified_and_highlights_owned(monkeypatch):
     from app.services import pdf_selection
     raw = sample_pdf()
     monkeypatch.setattr(pdf_selection, "get_object_storage", lambda: SimpleNamespace(get=lambda key: raw))
+    monkeypatch.setattr(reading, "get_object_storage", lambda: SimpleNamespace(get=lambda key: raw))
     monkeypatch.setattr(reading, "DeepSeekProvider", lambda cfg: SimpleNamespace(enabled=False))
 
     async def scenario():
@@ -140,6 +141,7 @@ def test_pdf_selection_verified_and_highlights_owned(monkeypatch):
             result = await ask(task, db, user)
             assert result["evidence"][0]["text"] == sel["text"]
             assert result["evidence"][0]["page"] == 2
+            assert result["evidence"][0]["section"].endswith("2.1.1 Training")
             for bad in [{"page": 1}, {"page": 100}, {"text": "invented"}]:
                 with pytest.raises(HTTPException) as error:
                     await ask(ReadingTask(ids=["r"], task="question", question="?", selection={**sel, **bad}), db, user)
@@ -159,3 +161,67 @@ def test_pdf_selection_verified_and_highlights_owned(monkeypatch):
             assert not pdf.resource_metadata["pdf_highlights"]
             assert pdf.resource_metadata["reading"]["notes"] == "keep"
     asyncio.run(scenario())
+
+
+def test_pdf_bookmark_hierarchy_and_column_positions():
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=600, height=800)
+        page.insert_text((40, 60), "Preprint cover")
+        page.insert_text((50, 500), "III. METHODOLOGY\nOur method.")
+        page.insert_text((310, 70), "A. Threat Model\nDetails.")
+        page.insert_text((310, 120), "1) Adversary: An adversary is an insider")
+        page.insert_text((310, 230), "2) Defender: We consider two scenarios.")
+        page.insert_text((310, 600), "1 https://github.com/example/project")
+        toc = [[1, "Methodology", 1], [2, "Threat Model", 1], [3, "Adversary", 1], [3, "Defender", 1]]
+        doc.set_toc(toc)
+        sections = _parse_pdf(doc.tobytes(), reading=True)
+    headings = [h for s in sections for h in s.metadata["headings"]]
+    assert [[h["level"], h["title"], h["page"]] for h in headings] == toc
+    assert headings[0]["position"][1] > headings[1]["position"][1]
+    assert headings[1]["position"][0] > .5
+    assert sections[-1].hierarchy == ["Methodology", "Threat Model", "Defender"]
+    assert "insider" in sections[-2].text and "scenarios" not in sections[-2].text
+
+
+def test_no_bookmarks_excludes_footnotes_lists_and_cover():
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((50, 40), "A Long Paper Title?", fontsize=20)
+        page.insert_text((50, 90), "I. INTRODUCTION\nSome text.\n1 https://github.com/example/project")
+        page.insert_text((50, 180), "II. METHODS")
+        page.insert_text((50, 210), "A. Threat Model", fontname="heit")
+        page.insert_text((50, 240), "1) Adversary: An adversary is an insider\n2) Defender: We consider")
+        page.insert_text((50, 310), "REFERENCES\n[1] Reference.")
+        sections = _parse_pdf(doc.tobytes(), reading=True)
+    assert [h["title"] for s in sections for h in s.metadata["headings"]] == [
+        "I. INTRODUCTION", "II. METHODS", "A. Threat Model", "REFERENCES"]
+    assert sections[-2].hierarchy == ["II. METHODS", "A. Threat Model"]
+
+
+def test_pdf_citations_use_linked_title_and_match_sections_on_same_page(monkeypatch):
+    raw = sample_pdf()
+    monkeypatch.setattr(reading, "get_object_storage", lambda: SimpleNamespace(get=lambda key: raw))
+    monkeypatch.setattr(reading, "DeepSeekProvider", lambda cfg: SimpleNamespace(enabled=False))
+
+    async def run():
+        with isolated_db() as db:
+            db.add_all([User(id="u", email="me@example.test"), User(id="v", email="other@example.test")])
+            db.flush()
+            pdf = Resource(id="r", user_id="u", source_type="pdf", title="preprint_1.pdf", content_hash="pdf",
+                           resource_metadata={"object_key": "users/u/resources/r/source.pdf"})
+            db.add(pdf)
+            for uid, title in [("u", "Full Paper Title"), ("v", "Somebody Else")]:
+                db.add(Resource(user_id=uid, source_type="paper", title=title, content_hash=uid,
+                                resource_metadata={"reading": {"attached_pdf": "r"}}))
+            db.flush()
+            for i, text in enumerate(["Part two.", "Another section.", "A different sentence."]):
+                db.add(ContentUnit(resource_id="r", text=text, unit_metadata={
+                    "page": 2, "chunk_index": i, "section": "1 https://example.org"}))
+            db.commit()
+            report = await reading.analyze(db, [pdf], "read", "", None)
+            a, b, c = report["evidence"]
+            assert a["title"] == b["title"] == "Full Paper Title"
+            assert a["section"].endswith("Training") and b["section"].endswith("Inference")
+            assert a["section_id"] != b["section_id"]
+            assert c["section"] is None and c["page"] == 2
+    asyncio.run(run())

@@ -2,20 +2,27 @@ import { API_BASE, request } from "./api";
 import { storage } from "./storage";
 import type { Resource } from "./types";
 
+export const sourceLabels = {
+  auto: "自动选择", openalex: "OpenAlex", crossref: "Crossref", arxiv: "arXiv",
+  serper: "Google Scholar（Serper）", wos: "Web of Science Starter", wanfang: "万方数据",
+  paperhub: "PaperHub / OpenReview", nssd: "国家哲学社会科学学术期刊数据库", yiigle: "中华医学期刊库",
+  pubmed: "PubMed", semantic: "Semantic Scholar", datacite: "DataCite",
+};
+export type LiteratureSource = keyof typeof sourceLabels;
 export type Venue = { id: string; name: string; type: string; issn?: string | null };
 export type SearchResult = {
   translation?: string | null;
   partial?: boolean;
   translation_failed?: boolean;
   query_totals?: [number, number];
-  provider?: "crossref" | "arxiv";
+  provider?: LiteratureSource;
   total: number;
   items: Paper[];
   ranking?: { batch_size: number; matched: number; candidates: number };
 };
 export type Paper = {
   matched_query?: string;
-  provider?: "crossref" | "arxiv";
+  provider?: LiteratureSource;
   venue_metrics?: { h_index?: number; "2yr_mean_citedness"?: number } | null;
   id: string;
   title: string;
@@ -65,6 +72,8 @@ export type Radar = {
   topics: Trend[];
 };
 export type Passage = {
+  section_id?: string;
+  headings?: { title: string; level: number; page: number; position: [number, number] }[];
   anchors?: string[];
   id: string;
   resource_id: string;
@@ -113,6 +122,8 @@ export const research = {
       { signal },
     ),
   trends: (q: string, days: string, signal?: AbortSignal) => request<Radar>("/research/trends?" + new URLSearchParams({ q, days }), { signal }),
+  defaults: () => request<{provider: LiteratureSource | null}>("/research/search-settings", {cache:"no-store"}),
+  setDefault: (provider: LiteratureSource) => request("/research/search-settings", post({provider: provider === "auto" ? null : provider})),
   search: (params: Record<string, string>) =>
     request<SearchResult>("/research/search?" + new URLSearchParams(params)),
   abstractZh: (id: string) =>

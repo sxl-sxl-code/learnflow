@@ -13,8 +13,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import defer
 
 from app.llm.provider import DeepSeekProvider, LLMError
-from app.models import ContentUnit
+from app.models import ContentUnit, Resource
 from app.ingestion.pdf import _parse_pdf, _split_text
+from app.ingestion.pdf_sections import key as section_key
 from app.storage import get_object_storage
 from app.retrieval.retriever import retrieve_resource_units
 from app.services import scholar
@@ -125,6 +126,55 @@ async def reading_sections(db, resource, *, anchors=True):
     return [excerpt(unit, resource) for unit in units_for(db, resource)]
 
 
+def match_section(text, candidates):
+    """Match excerpts from older indexes despite line wrapping and column ordering."""
+    needle = section_key(text)
+    if not needle:
+        return None
+    exact = [section for section, body in candidates if needle in body]
+    if len(exact) == 1:
+        return exact[0]
+    if len(needle) < 36:
+        return None
+    pieces = [needle[i:i + 24] for i in range(0, len(needle) - 23, 12)]
+    scores = [(sum(piece in body for piece in pieces), section) for section, body in candidates]
+    # Avoid inventing a section for a mixed excerpt or a repeated header.
+    return next((section for score, section in scores if score > len(pieces) / 2
+                 and all(other < score for other, item in scores if item is not section)), None)
+
+
+async def label_evidence(db, resources, evidence):
+    pdfs = {r.id: r for r in resources if r.source_type == "pdf"}
+    if not pdfs:
+        return
+    attachment = Resource.resource_metadata["reading"]["attached_pdf"].as_string()
+    titles = {}
+    for pdf_id, title in db.execute(select(attachment, Resource.title).where(
+            Resource.user_id == resources[0].user_id, Resource.source_type == "paper",
+            attachment.in_(list(pdfs))).order_by(Resource.updated_at.desc())):
+        titles.setdefault(pdf_id, title)
+    for rid, pdf in pdfs.items():
+        items = [e for e in evidence if e["resource_id"] == rid]
+        if not items:
+            continue
+        for item in items:
+            item["title"] = titles.get(rid, pdf.title)
+        if all(item["id"].startswith("section:") for item in items):
+            continue
+        sections = await reading_sections(db, pdf, anchors=False)
+        # Only trust the new reader outline, never an old chunk's inferred heading.
+        candidates = [(s, section_key(s["text"])) for s in sections if s.get("headings")]
+        for item in items:
+            page = item.get("page")
+            item["section"] = None
+            if not page:
+                continue
+            match = match_section(item["text"], [(s, body) for s, body in candidates
+                                                 if s["page"] <= page <= s["page_end"]])
+            if match:
+                item.update(section=match["section"], section_id=match["id"])
+
+
 async def select_units(db, resource, query, limit, focus=None):
     units = units_for(db, resource)
     if focus:
@@ -206,6 +256,7 @@ async def analyze(db, resources, task, question, focus, selection=None, *, instr
             evidence.append(item)
     if not evidence:
         return {"paragraphs": [], "evidence": [], "notice": "没有找到相关段落，请更换检索词或补充全文。"}
+    await label_evidence(db, resources, evidence)
     provider = DeepSeekProvider(model_settings(db, resources[0].user_id))
     if not provider.enabled or not provider.settings.agent_enabled:
         return {"paragraphs": [], "evidence": evidence, "notice": "未启用 AI，仅展示检索到的原文。"}
@@ -214,7 +265,7 @@ async def analyze(db, resources, task, question, focus, selection=None, *, instr
 证据不足时指出缺失信息，禁止编造数据、页码、文献和参考链接。每段独立给出依据，正文不写编号。
 输出 JSON {"paragraphs":[{"text":"段落","sources":[1,2]}]}。"""
     material = [
-        {"number": n, **{k: v for k, v in e.items() if k not in ("id", "resource_id")}}
+        {"number": n, **{k: v for k, v in e.items() if k not in ("id", "resource_id", "section_id", "headings")}}
         for n, e in enumerate(evidence, 1)
     ]
     data = {"question": question, "excerpts": material}
